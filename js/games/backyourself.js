@@ -52,12 +52,26 @@
 
   function pickFrom(list, rand) { return list[Math.floor(rand() * list.length)]; }
 
+  /* Two players called Adama Traoré would make "which of these" ambiguous, so shared names are left out. */
+  var shared = null;
+  function uniqueName(F, i) {
+    if (!shared) {
+      var seen = {};
+      shared = {};
+      for (var p = 0; p < F.count(); p++) {
+        var k = F.norm(F.name(p));
+        if (seen[k]) shared[k] = 1; else seen[k] = 1;
+      }
+    }
+    return !shared[F.norm(F.name(i))];
+  }
+
   function decoys(F, near, ok, n, rand) {
     var pos = F.position(near);
     var lo = Math.max(0, near - 500), hi = Math.min(F.count(), near + 500);
     var same = [], any = [];
     for (var i = lo; i < hi; i++) {
-      if (i === near || !ok(i) || !F.fame(i)) continue;
+      if (i === near || !ok(i) || !F.fame(i) || !uniqueName(F, i)) continue;
       (F.position(i) === pos ? same : any).push(i);
     }
     var pool = same.length >= n ? same : same.concat(any);
@@ -106,7 +120,7 @@
   }
 
   function clubLadder(F, c, clubs, rand) {
-    var members = c._list.filter(function (x) { return F.fame(x) > 0; }).sort(function (a, b) { return a - b; });
+    var members = c._list.filter(function (x) { return F.fame(x) > 0 && uniqueName(F, x); }).sort(function (a, b) { return a - b; });
     if (members.length < 60) return null;
     var easy = playedFor(F, c, members, 0, 0.06, rand);
     var roll = rand();

@@ -20,7 +20,7 @@ const out = path.resolve(process.argv[2] || path.join(ROOT, '_site/feed/v1'));
 
 const ctx = vm.createContext({});
 ctx.window = ctx;
-for (const f of ['db', 'categories', 'lists', 'ladders', 'seasons']) {
+for (const f of ['db', 'categories', 'lists', 'ladders', 'seasons', 'plseasons']) {
   vm.runInContext(fs.readFileSync(path.join(ROOT, 'js/data', f + '.js'), 'utf8'), ctx, { filename: f + '.js' });
 }
 
@@ -36,7 +36,8 @@ const payload = {
   sets: ctx.FA_SETS,
   lists: ctx.FA_LISTS,
   ladders: ctx.FA_LADDERS,
-  seasons: ctx.FA_SEASONS
+  seasons: ctx.FA_SEASONS,
+  pl: ctx.FA_PL
 };
 const body = JSON.stringify(payload);
 const sha256 = crypto.createHash('sha256').update(body, 'utf8').digest('hex');

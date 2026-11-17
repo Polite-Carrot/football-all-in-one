@@ -1,7 +1,8 @@
 /* 38-0 — spin a real Premier League club-season, take one player from that
  * squad into your formation, and repeat until all eleven shirts are filled.
  * Then play out a 38-game season against the league and chase the perfect
- * record. Hard mode hides every rating until full time. */
+ * record. Before the draft: formation, ratings shown or hidden, difficulty
+ * (re-spins), prime or season ratings, and the era the spins come from. */
 (function (g) {
   'use strict';
 
@@ -24,26 +25,79 @@
   };
   var FORMATION_NAMES = Object.keys(FORMATIONS);
   var SETUP_KEY = 'footballaio.t38.v1';
+  var LEVELS = { easy: 2, medium: 1, hard: 0 };
+  var FIRST = 1992, LAST = 2026;
 
   /* Rating lost when a player fills a slot: 0 in his own position, more the
-     further from it. Missing = cannot play there at all. */
+     further from it. Missing = cannot play there at all. G/D/M/F are the
+     broad positions of squads built from the database. */
   var FIT = {
-    GK: { GK: 0 },
-    RB: { RB: 0, LB: 4, CB: 6, DM: 8 },
-    LB: { LB: 0, RB: 4, CB: 6, DM: 8 },
-    CB: { CB: 0, DM: 4, RB: 6, LB: 6 },
-    DM: { DM: 0, CM: 1, CB: 4, AM: 6 },
-    CM: { CM: 0, DM: 1, AM: 1, RW: 7, LW: 7 },
-    AM: { AM: 0, CM: 2, RW: 3, LW: 3, ST: 3 },
-    RM: { RW: 1, LW: 3, CM: 4, AM: 4, RB: 6 },
-    LM: { LW: 1, RW: 3, CM: 4, AM: 4, LB: 6 },
-    RWB: { RB: 1, RW: 3, LB: 4, LW: 5 },
-    LWB: { LB: 1, LW: 3, RB: 4, RW: 5 },
-    RW: { RW: 0, LW: 3, AM: 4, ST: 5, CM: 8 },
-    LW: { LW: 0, RW: 3, AM: 4, ST: 5, CM: 8 },
-    ST: { ST: 0, AM: 4, RW: 5, LW: 5 }
+    GK: { GK: 0, G: 0 },
+    RB: { RB: 0, LB: 4, CB: 6, DM: 8, D: 1 },
+    LB: { LB: 0, RB: 4, CB: 6, DM: 8, D: 1 },
+    CB: { CB: 0, DM: 4, RB: 6, LB: 6, D: 0 },
+    DM: { DM: 0, CM: 1, CB: 4, AM: 6, M: 1, D: 4 },
+    CM: { CM: 0, DM: 1, AM: 1, RW: 7, LW: 7, M: 0 },
+    AM: { AM: 0, CM: 2, RW: 3, LW: 3, ST: 3, M: 1, F: 3 },
+    RM: { RW: 1, LW: 3, CM: 4, AM: 4, RB: 6, M: 1, F: 2 },
+    LM: { LW: 1, RW: 3, CM: 4, AM: 4, LB: 6, M: 1, F: 2 },
+    RWB: { RB: 1, RW: 3, LB: 4, LW: 5, D: 1, M: 3 },
+    LWB: { LB: 1, LW: 3, RB: 4, RW: 5, D: 1, M: 3 },
+    RW: { RW: 0, LW: 3, AM: 4, ST: 5, CM: 8, F: 1, M: 3 },
+    LW: { LW: 0, RW: 3, AM: 4, ST: 5, CM: 8, F: 1, M: 3 },
+    ST: { ST: 0, AM: 4, RW: 5, LW: 5, F: 0, M: 5 }
   };
-  var ORDER = ['GK', 'RB', 'CB', 'LB', 'DM', 'CM', 'AM', 'RW', 'LW', 'ST'];
+  var ORDER = ['GK', 'G', 'RB', 'CB', 'LB', 'D', 'DM', 'CM', 'AM', 'M', 'RW', 'LW', 'ST', 'F'];
+  var POS_LABEL = { G: 'GK', D: 'DEF', M: 'MID', F: 'FWD' };
+
+  function seasonLabel(y) { return y + '\u2013' + String(y + 1).slice(2); }
+
+  /* Age shapes a season rating: still learning before 24, fading after 31. */
+  function ageFactor(age) {
+    if (!age || age < 15 || age > 45) return 0;
+    return age < 24 ? Math.round((24 - age) * 1.6) : age > 31 ? Math.round((age - 31) * 2) : 0;
+  }
+
+  /* Every Premier League club-season (js/data/plseasons.js), with the 25
+     hand-rated classics (js/data/seasons.js) standing in for their own
+     club-season. Each player: [name, position, season rating, prime rating]. */
+  var seasonCache = null;
+  function allSeasons() {
+    var P = g.FA_PL, C = g.FA_SEASONS || [];
+    if (seasonCache && seasonCache.P === P && seasonCache.C === C) return seasonCache.list;
+    var primeByName = {};
+    var out = [];
+    var curatedAt = {};
+    C.forEach(function (s) {
+      s.p.forEach(function (p) { primeByName[p[0]] = Math.max(primeByName[p[0]] || 0, p[2]); });
+      curatedAt[s.club + ':' + parseInt(s.season, 10)] = s;
+    });
+    if (P) {
+      var names = P.names.split('|');
+      var two = function (str, i) { return parseInt(str.substr(i * 2, 2), 36) || 0; };
+      names.forEach(function (n, i) { primeByName[n] = Math.max(primeByName[n] || 0, two(P.prime, i)); });
+      P.seasons.forEach(function (row) {
+        var club = P.clubs[row[0]];
+        var y = row[1];
+        if (!club || curatedAt[club[0] + ':' + y]) return;
+        out.push({ club: club[0], season: seasonLabel(y), y: y, c: club[1], c2: club[2], p: row[2].split(',').map(function (v) {
+          var i = parseInt(v, 36), prime = two(P.prime, i), born = two(P.birth, i);
+          return [names[i], P.pos.charAt(i), Math.max(50, prime - ageFactor(born ? y - 1800 - born : 0)), prime];
+        }) });
+      });
+    }
+    C.forEach(function (s) {
+      out.push({ club: s.club, season: s.season, y: parseInt(s.season, 10), c: s.c, c2: s.c2, p: s.p.map(function (p) {
+        return [p[0], p[1], p[2], Math.max(p[2], primeByName[p[0]] || 0)];
+      }) });
+    });
+    seasonCache = { P: P, C: C, list: out };
+    return out;
+  }
+
+  function inEra(setup) {
+    return allSeasons().filter(function (s) { return s.y >= setup.from && s.y <= setup.to; });
+  }
 
   /* The other nineteen. Ratings are the game's own. */
   var LEAGUE = [
@@ -97,11 +151,14 @@
   }
 
   function loadSetup() {
-    var setup = { formation: '4-3-3', hard: false };
+    var setup = { formation: '4-3-3', hard: false, level: 'medium', rate: 'season', from: FIRST, to: LAST };
     try {
       var saved = JSON.parse(g.Store.read(SETUP_KEY) || 'null');
       if (saved && FORMATIONS[saved.formation]) setup.formation = saved.formation;
       if (saved && typeof saved.hard === 'boolean') setup.hard = saved.hard;
+      if (saved && LEVELS[saved.level] !== undefined) setup.level = saved.level;
+      if (saved && (saved.rate === 'prime' || saved.rate === 'season')) setup.rate = saved.rate;
+      if (saved && saved.from >= FIRST && saved.to <= LAST && saved.from <= saved.to) { setup.from = saved.from; setup.to = saved.to; }
     } catch (e) { /* defaults */ }
     return setup;
   }
@@ -118,21 +175,23 @@
     tagline: 'Draft an XI. Go unbeaten.',
     icon: '<svg viewBox="0 0 24 24"><path d="M7.5 3.5h9v4.5a4.5 4.5 0 0 1-9 0z"/><path d="M7.5 5.5H4.5a3 3 0 0 0 3.2 3.4M16.5 5.5h3a3 3 0 0 1-3.2 3.4M12 12.5v3.5M8.5 20.5h7M9.8 16h4.4l.6 4.5H9.2z"/></svg>',
     rules: [
-      'Pick a formation, and hard mode if you want every rating hidden until full time.',
-      'Spin to land on a real Premier League club and season.',
+      'Set up your draft: formation, ratings on or off, difficulty, prime or season ratings, and the era.',
+      'Spin to land on a real Premier League club and season from that era.',
       'Take one player from that squad into an open slot. Out of position costs rating.',
-      'Eleven spins, eleven players, and one re-spin if you hate where you land.',
+      'Eleven spins, eleven players. Easy gives you two re-spins, medium one, hard none.',
       'Then play all 38 games. Can your XI win them all?'
     ],
     better: 'high',
     simulate: simulate,
+    seasonsFor: inEra,
 
     start: function (ctx) {
-      var order = Daily.shuffle(g.FA_SEASONS.map(function (s, i) { return i; }), ctx.rand);
+      var order = [];
+      var pool = [];
       var spinIndex = 0;
       var current = null;
-      var respins = 1;
       var setup = loadSetup();
+      var respins = LEVELS[setup.level];
       var SLOTS = FORMATIONS[setup.formation];
       var xi = [];
       var spots = [];
@@ -159,12 +218,71 @@
       });
       var hardRow = UI.el('div', 'settings-row settings-row--stack t38__hard', setupEl);
       var hardText = UI.el('div', null, hardRow);
-      UI.el('b', null, hardText, 'Hard mode');
-      UI.el('p', 'settings-row__note', hardText, 'No ratings. Pick on what you know; the numbers come out at full time.');
+      UI.el('b', null, hardText, 'Ratings');
+      UI.el('p', 'settings-row__note', hardText, 'Off: pick on what you know. The numbers come out at full time.');
       var hardBtn = UI.el('button', 'btn', hardRow);
       hardBtn.type = 'button';
-      hardBtn.setAttribute('aria-label', 'Hard mode');
+      hardBtn.setAttribute('aria-label', 'Show ratings');
       hardBtn.addEventListener('click', function () { setup.hard = !setup.hard; g.Sfx.play('tap'); syncSetup(); });
+
+      function segment(label, options, key) {
+        UI.el('span', 'kicker', setupEl, label);
+        var seg = UI.el('div', 'vs-seg t38__seg', setupEl);
+        seg.style.gridTemplateColumns = 'repeat(' + options.length + ', 1fr)';
+        var note = UI.el('p', 'vs-note t38__note', setupEl, '');
+        var btns = options.map(function (o) {
+          var b = UI.el('button', 'vs-seg__btn', seg, o[1]);
+          b.type = 'button';
+          b.addEventListener('click', function () { setup[key] = o[0]; g.Sfx.play('tap'); syncSetup(); });
+          return { el: b, value: o[0], note: o[2] };
+        });
+        return function () {
+          btns.forEach(function (b) {
+            b.el.setAttribute('aria-pressed', b.value === setup[key] ? 'true' : 'false');
+            if (b.value === setup[key]) note.textContent = b.note;
+          });
+        };
+      }
+      var syncLevel = segment('Difficulty', [
+        ['easy', 'Easy', 'Two re-spins.'], ['medium', 'Medium', 'One re-spin.'], ['hard', 'Hard', 'No re-spins. Live with every spin.']], 'level');
+      var syncRate = segment('Player ratings', [
+        ['season', 'Season', 'How good he was that season: young players are still raw, veterans fading.'],
+        ['prime', 'Prime', 'Every player at his career best, whichever season you land on.']], 'rate');
+
+      UI.el('span', 'kicker', setupEl, 'Era');
+      var era = UI.el('div', 't38__era', setupEl);
+      var eraLabel = UI.el('b', 't38__era-label', era, '');
+      var eraTrack = UI.el('div', 't38__era-track', era);
+      var eraFill = UI.el('span', 't38__era-fill', eraTrack);
+      var eraInputs = ['from', 'to'].map(function (key) {
+        var input = UI.el('input', 't38__era-input', eraTrack);
+        input.type = 'range';
+        input.min = String(FIRST);
+        input.max = String(LAST);
+        input.step = '1';
+        input.setAttribute('aria-label', key === 'from' ? 'Earliest season' : 'Latest season');
+        input.addEventListener('input', function () {
+          var v = Number(input.value);
+          if (key === 'from') setup.from = Math.min(v, setup.to);
+          else setup.to = Math.max(v, setup.from);
+          syncEra();
+        });
+        return input;
+      });
+      var eraNote = UI.el('p', 'vs-note t38__note', setupEl, '');
+
+      function syncEra() {
+        eraInputs[0].value = String(setup.from);
+        eraInputs[1].value = String(setup.to);
+        var span = LAST - FIRST;
+        eraFill.style.left = ((setup.from - FIRST) / span * 100) + '%';
+        eraFill.style.right = ((LAST - setup.to) / span * 100) + '%';
+        eraLabel.textContent = setup.from === setup.to ? seasonLabel(setup.from) : seasonLabel(setup.from) + ' to ' + seasonLabel(setup.to);
+        var n = inEra(setup).length;
+        eraNote.textContent = n + ' club-seasons to spin.';
+        draftBtn.disabled = n === 0;
+      }
+
       var draftBtn = UI.el('button', 'btn btn--primary btn--wide', setupEl, 'Start the draft');
       draftBtn.type = 'button';
       draftBtn.addEventListener('click', beginDraft);
@@ -194,8 +312,11 @@
 
       function syncSetup() {
         formBtns.forEach(function (b) { b.el.setAttribute('aria-pressed', b.name === setup.formation ? 'true' : 'false'); });
-        hardBtn.textContent = setup.hard ? 'On' : 'Off';
-        hardBtn.setAttribute('aria-pressed', setup.hard ? 'true' : 'false');
+        hardBtn.textContent = setup.hard ? 'Off' : 'On';
+        hardBtn.setAttribute('aria-pressed', setup.hard ? 'false' : 'true');
+        syncLevel();
+        syncRate();
+        syncEra();
         SLOTS = FORMATIONS[setup.formation];
         xi = SLOTS.map(function () { return null; });
         UI.clear(spotLayer);
@@ -209,10 +330,23 @@
           return b;
         });
         ratingNum.textContent = setup.hard ? '?' : '\u2013';
-        ctx.setMeta(setup.formation + (setup.hard ? ' \u00b7 Hard' : ''));
+        ctx.setMeta(setup.formation + ' \u00b7 ' + setup.level.charAt(0).toUpperCase() + setup.level.slice(1));
       }
 
+      function modeText() {
+        return setup.formation + ' \u00b7 ' + setup.level.charAt(0).toUpperCase() + setup.level.slice(1) +
+          ' \u00b7 ' + (setup.rate === 'prime' ? 'Prime' : 'Season') + ' ratings' + (setup.hard ? ' hidden' : '') +
+          ' \u00b7 ' + (setup.from === FIRST && setup.to === LAST ? 'all eras' : seasonLabel(setup.from) + '\u2013' + seasonLabel(setup.to));
+      }
+
+      function rate(p) { return setup.rate === 'prime' ? p[3] : p[2]; }
+      function posLabel(p) { return POS_LABEL[p[1]] || p[1]; }
+
       function beginDraft() {
+        pool = inEra(setup);
+        if (!pool.length) return;
+        order = Daily.shuffle(pool.map(function (s, i) { return i; }), ctx.rand);
+        respins = LEVELS[setup.level];
         saveSetup(setup);
         panel.removeChild(setupEl);
         reel.hidden = false;
@@ -246,11 +380,11 @@
         spinBtn.hidden = true;
         respinBtn.hidden = true;
         UI.clear(squad);
-        current = g.FA_SEASONS[order[spinIndex++ % order.length]];
+        current = pool[order[spinIndex++ % order.length]];
         reel.classList.add('is-spinning');
         var steps = UI.reduced ? 1 : 14;
         for (var i = 0; i < steps; i++) {
-          var s = g.FA_SEASONS[Math.floor(Math.random() * g.FA_SEASONS.length)];
+          var s = pool[Math.floor(Math.random() * pool.length)];
           showReel(s);
           g.Sfx.play('spin');
           await UI.after(40 + i * 9);
@@ -278,19 +412,19 @@
         UI.clear(squad);
         /* Hard mode lists by name, since sorting by rating would give the ratings away. */
         var players = current.p.slice().sort(function (a, b) {
-          return ORDER.indexOf(a[1]) - ORDER.indexOf(b[1]) || (setup.hard ? a[0].localeCompare(b[0]) : b[2] - a[2]);
+          return ORDER.indexOf(a[1]) - ORDER.indexOf(b[1]) || (setup.hard ? a[0].localeCompare(b[0]) : rate(b) - rate(a));
         });
         var any = false;
         players.forEach(function (p) {
           var fit = bestSlot(p[1]);
           var row = UI.el('li', 'squad__row' + (fit ? '' : ' is-off'), squad);
-          UI.el('span', 'pos pos--' + p[1], row, p[1]);
+          UI.el('span', 'pos pos--' + p[1], row, posLabel(p));
           UI.el('span', 'squad__name', row, p[0]);
           if (fit) {
             any = true;
             UI.el('span', 'squad__fit', row, fit.cost && !setup.hard ? SLOTS[fit.i].k + ' \u2212' + fit.cost : SLOTS[fit.i].k);
           }
-          if (!setup.hard) UI.el('b', 'squad__rating', row, String(p[2]));
+          if (!setup.hard) UI.el('b', 'squad__rating', row, String(rate(p)));
           if (!fit) return;
           row.tabIndex = 0;
           row.setAttribute('role', 'button');
@@ -312,13 +446,13 @@
         var fit = bestSlot(p[1]);
         if (!fit) return;
         ctx.moved();
-        xi[fit.i] = { name: p[0], pos: p[1], base: p[2], eff: p[2] - fit.cost, club: current.club, season: current.season, c: current.c, c2: current.c2 };
+        xi[fit.i] = { name: p[0], pos: p[1], base: rate(p), eff: rate(p) - fit.cost, club: current.club, season: current.season, c: current.c, c2: current.c2 };
         var spot = spots[fit.i];
         spot.classList.add('is-filled');
         spot.style.setProperty('--club', current.c);
         spot.style.setProperty('--trim', current.c2);
         spot.querySelector('.spot__name').textContent = surname(p[0]);
-        if (!setup.hard) spot.querySelector('.spot__rating').textContent = String(p[2] - fit.cost);
+        if (!setup.hard) spot.querySelector('.spot__rating').textContent = String(rate(p) - fit.cost);
         UI.pulse(spot, 'is-pop');
         g.Sfx.play('good');
         g.Sfx.haptic('light');
@@ -378,7 +512,7 @@
         var perfect = y.w === 38;
         if (perfect || sim.position === 1) { g.Sfx.play('crowd'); UI.celebrate('#2ee67a'); }
         var headline = perfect ? '38-0!' : y.l === 0 ? 'Invincibles' : sim.position === 1 ? 'Champions' : 'Finished ' + ordinal(sim.position);
-        var mode = setup.formation + (setup.hard ? ' \u00b7 Hard mode' : '');
+        var mode = modeText();
         ctx.finish({
           score: y.p,
           display: y.w + '-' + y.d + '-' + y.l,
@@ -404,7 +538,7 @@
           },
           share: (perfect ? '\uD83C\uDFC6 38-0! ' : sim.position === 1 ? '\uD83C\uDFC6 ' : '') + y.w + '-' + y.d + '-' + y.l + ' \u00b7 ' + y.p + ' pts \u00b7 ' + headline +
             '\nXI rated ' + r.toFixed(1) + ' \u00b7 ' + mode,
-          track: { wins: y.w, points: y.p, position: sim.position, formation: setup.formation, hard: setup.hard }
+          track: { wins: y.w, points: y.p, position: sim.position, formation: setup.formation, hard: setup.hard, level: setup.level, rate: setup.rate, from: setup.from, to: setup.to }
         });
       }
 

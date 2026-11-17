@@ -837,6 +837,19 @@ input { font: inherit; -webkit-user-select: text; user-select: text; }
 .t38__rating span { font: 700 10px/1 var(--body); letter-spacing: .16em; color: var(--ink-soft); }
 .t38__rating b { font: 800 22px/1 var(--display); color: var(--g); }
 .t38__panel { display: grid; gap: 10px; }
+.t38__seg { margin-top: -2px; }
+.t38__note { margin: -4px 0 4px; font-size: 13px; }
+.t38__era { display: grid; gap: 10px; }
+.t38__era-label { font: italic 800 20px/1 var(--display); text-transform: uppercase; color: var(--lime); text-align: center; }
+.t38__era-track { position: relative; height: 28px; }
+.t38__era-track::before { content: ''; position: absolute; left: 0; right: 0; top: 12px; height: 4px; border-radius: 2px; background: rgba(255, 255, 255, .15); }
+.t38__era-fill { position: absolute; top: 12px; height: 4px; border-radius: 2px; background: var(--lime); }
+.t38__era-input { position: absolute; inset: 0; width: 100%; margin: 0; background: none; pointer-events: none; -webkit-appearance: none; appearance: none; }
+.t38__era-input::-webkit-slider-runnable-track { background: none; }
+.t38__era-input::-webkit-slider-thumb { pointer-events: auto; -webkit-appearance: none; width: 28px; height: 28px; border-radius: 50%; background: var(--lime); box-shadow: 0 2px 8px rgba(0, 0, 0, .5), inset 0 0 0 3px #10200a; cursor: pointer; }
+.t38__era-input::-moz-range-thumb { pointer-events: auto; width: 28px; height: 28px; border: 0; border-radius: 50%; background: var(--lime); box-shadow: 0 2px 8px rgba(0, 0, 0, .5), inset 0 0 0 3px #10200a; cursor: pointer; }
+.t38__era-input::-moz-range-track { background: none; }
+.t38__era-input:focus-visible::-webkit-slider-thumb { outline: 3px solid #fff; outline-offset: 2px; }
 .t38__spots { position: absolute; inset: 0; z-index: 2; }
 .t38__setup { display: grid; gap: 10px; }
 .t38__setup .kicker { margin: 0; }
@@ -886,6 +899,10 @@ input { font: inherit; -webkit-user-select: text; user-select: text; }
 .pos--RB, .pos--CB, .pos--LB { background: #8fd3ff; }
 .pos--DM, .pos--CM, .pos--AM, .pos--RM, .pos--LM { background: #9ff0b6; }
 .pos--RWB, .pos--LWB { background: #8fd3ff; }
+.pos--G { background: #ffd166; }
+.pos--D { background: #8fd3ff; }
+.pos--M { background: #9ff0b6; }
+.pos--F { background: #ffa3ae; }
 .pos--RW, .pos--LW, .pos--ST { background: #ffa3ae; }
 .t38__play { margin-top: 2px; }
 .t38__season { display: grid; gap: 12px; }

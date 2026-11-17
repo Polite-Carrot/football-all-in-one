@@ -366,19 +366,25 @@ async function clubTitles(team) {
   return { canonical, names };
 }
 
+/* English Wikipedia names these "<Club> players" or "<Club> footballers"
+   (Bayern, Atlético, Benfica, Sporting, the Istanbul clubs), so both are tried. */
 async function categoryMembers(team, canonical) {
-  const out = new Map();
-  let cont = {};
-  for (let n = 0; cont; n++) {
-    const json = await wiki('wp-cat-' + team.key + '-' + n, { action: 'query', generator: 'categorymembers', gcmtitle: 'Category:' + canonical + ' players',
-      gcmnamespace: '0', gcmlimit: '500', prop: 'pageprops', ppprop: 'wikibase_item', ...cont });
-    for (const p of (json.query && json.query.pages) || []) {
-      const item = p.pageprops && p.pageprops.wikibase_item;
-      if (item) out.set(Number(item.slice(1)), p.pageid);
+  const club = canonical.replace(/\s*\(football\)$/, '');
+  for (const [suffix, tag] of [[' players', 'wp-cat-'], [' footballers', 'wp-catf-']]) {
+    const out = new Map();
+    let cont = {};
+    for (let n = 0; cont; n++) {
+      const json = await wiki(tag + team.key + '-' + n, { action: 'query', generator: 'categorymembers', gcmtitle: 'Category:' + club + suffix,
+        gcmnamespace: '0', gcmlimit: '500', prop: 'pageprops', ppprop: 'wikibase_item', ...cont });
+      for (const p of (json.query && json.query.pages) || []) {
+        const item = p.pageprops && p.pageprops.wikibase_item;
+        if (item) out.set(Number(item.slice(1)), p.pageid);
+      }
+      cont = json.continue || null;
     }
-    cont = json.continue || null;
+    if (out.size) return out;
   }
-  return out;
+  return new Map();
 }
 
 async function articles(pageids) {
@@ -437,6 +443,129 @@ function infobox(text) {
     });
   }
   return out;
+}
+
+/* ─────────────── 38-0: every Premier League club-season ─────────────── */
+
+/* Wikidata lists each season's teams up to 2024–25; these two come from the
+   Wikipedia season articles. */
+const PL_RECENT = {
+  2025: ['arsenal', 'astonvilla', 'bournemouth', 'brentford', 'brighton', 'burnley', 'chelsea', 'palace', 'everton', 'fulham',
+    'leeds', 'liverpool', 'mancity', 'manutd', 'newcastle', 'forest', 'sunderland', 'spurs', 'westham', 'wolves'],
+  2026: ['arsenal', 'astonvilla', 'bournemouth', 'brentford', 'brighton', 'chelsea', 'coventry', 'palace', 'everton', 'fulham',
+    'hull', 'ipswich', 'leeds', 'liverpool', 'mancity', 'manutd', 'newcastle', 'forest', 'sunderland', 'spurs']
+};
+
+/* Home shirt colour and its trim, for the 38-0 reel and pitch. */
+const KIT = {
+  arsenal: ['#EF0107', '#FFFFFF'], astonvilla: ['#670E36', '#95BFE5'], bournemouth: ['#DA291C', '#000000'],
+  barnsley: ['#D71921', '#FFFFFF'], birmingham: ['#0000FF', '#FFFFFF'], blackburn: ['#009EE0', '#FFFFFF'],
+  blackpool: ['#F68712', '#FFFFFF'], bolton: ['#263C7E', '#FFFFFF'], bradford: ['#7A2638', '#F9B21E'],
+  brentford: ['#E30613', '#FFFFFF'], brighton: ['#0057B8', '#FFFFFF'], burnley: ['#6C1D45', '#99D6EA'],
+  cardiff: ['#0070B5', '#FFFFFF'], charlton: ['#D4021D', '#FFFFFF'], chelsea: ['#034694', '#FFFFFF'],
+  coventry: ['#59CBE8', '#FFFFFF'], palace: ['#1B458F', '#C4122E'], derby: ['#FFFFFF', '#000000'],
+  everton: ['#003399', '#FFFFFF'], fulham: ['#FFFFFF', '#000000'], huddersfield: ['#0E63AD', '#FFFFFF'],
+  hull: ['#F5A12D', '#000000'], ipswich: ['#3A64A3', '#FFFFFF'], leeds: ['#FFFFFF', '#1D428A'],
+  leicester: ['#003090', '#FDBE11'], liverpool: ['#C8102E', '#F6EB61'], luton: ['#F78F1E', '#002D62'],
+  mancity: ['#6CABDD', '#FFFFFF'], manutd: ['#DA291C', '#FBE122'], middlesbrough: ['#E11B22', '#FFFFFF'],
+  newcastle: ['#241F20', '#FFFFFF'], norwich: ['#FFF200', '#00A650'], forest: ['#DD0000', '#FFFFFF'],
+  oldham: ['#004B9B', '#FFFFFF'], portsmouth: ['#001489', '#FFFFFF'], qpr: ['#1D5BA4', '#FFFFFF'],
+  reading: ['#004494', '#FFFFFF'], sheffutd: ['#EE2737', '#000000'], sheffwed: ['#0E00F7', '#FFFFFF'],
+  southampton: ['#D71920', '#FFFFFF'], stoke: ['#E03A3E', '#FFFFFF'], sunderland: ['#EB172B', '#FFFFFF'],
+  swansea: ['#FFFFFF', '#121212'], swindon: ['#D2002A', '#FFFFFF'], spurs: ['#FFFFFF', '#132257'],
+  watford: ['#FBEE23', '#ED2127'], westbrom: ['#122F67', '#FFFFFF'], westham: ['#7A263A', '#1BB1E7'],
+  wigan: ['#1D59AF', '#FFFFFF'], wimbledon: ['#0D3B82', '#F5D130'], wolves: ['#FDB913', '#231F20']
+};
+
+/* Squads for every Premier League club-season: everyone whose spell at the
+   club covers that season. A player's prime rating comes from how widely
+   known he is among all Premier League players (62–94); 38-0 derives the
+   season rating from it by age. Positions are the database's G/D/M/F. */
+async function plSeasons(teams, players, rowsBy) {
+  const rows = await sparql('pl-seasons', `SELECT ?start ?club WHERE {
+    ?s wdt:P3450 wd:Q9448 ; wdt:P580 ?start ; wdt:P1923 ?club .
+  }`);
+  const keyByQ = new Map(teams.map(t => [t.q, t.key]));
+  const byYear = new Map();
+  for (const r of rows) {
+    const key = keyByQ.get(qid(r.club));
+    if (!key) { console.warn('  ! Premier League club not in TEAMS: ' + r.club); continue; }
+    const y = year(r.start);
+    if (!byYear.has(y)) byYear.set(y, new Set());
+    byYear.get(y).add(key);
+  }
+  for (const [y, keys] of Object.entries(PL_RECENT)) byYear.set(Number(y), new Set(keys));
+
+  /* Every dated spell per player, so an open-ended spell can be closed by the next move. */
+  const spellsOf = new Map();
+  const allSpells = q => {
+    if (spellsOf.has(q)) return spellsOf.get(q);
+    const out = [];
+    for (const [key, list] of rowsBy.get(q) || []) {
+      const seen = new Set();
+      for (const r of list) {
+        if (seen.has(r.st)) continue;
+        seen.add(r.st);
+        if (num(r.apps) === 0) continue;
+        const s = year(r.start), e = year(r.end);
+        if (s) out.push({ key, s, e });
+      }
+    }
+    spellsOf.set(q, out);
+    return out;
+  };
+
+  const squads = new Map();
+  const plKeys = new Set([...byYear.values()].flatMap(set => [...set]));
+  players.forEach((p, n) => {
+    if (!'GDMF'.includes(p.pos || '-')) return;
+    const spells = allSpells(p.q);
+    for (const sp of spells) {
+      if (!plKeys.has(sp.key)) continue;
+      let end = sp.e;
+      if (!end) {
+        const next = spells.filter(x => x.s > sp.s).map(x => x.s);
+        end = next.length ? Math.min(...next) : Math.max(sp.s + 1, p.birth ? Math.min(p.birth + 38, NOW + 1) : sp.s + 4);
+      }
+      for (let y = sp.s; y < end; y++) {
+        if (!byYear.has(y) || !byYear.get(y).has(sp.key)) continue;
+        const id = sp.key + ':' + y;
+        if (!squads.has(id)) squads.set(id, new Set());
+        squads.get(id).add(n);
+      }
+    }
+  });
+
+  /* Keep the 24 best-known per squad; a season needs a keeper and an XI. */
+  const seasons = [];
+  const used = new Set();
+  for (const [id, set] of squads) {
+    const list = [...set].sort((a, b) => a - b).slice(0, 24);
+    if (list.length < 14 || !list.some(n => players[n].pos === 'G')) continue;
+    const [key, y] = id.split(':');
+    seasons.push({ key, y: Number(y), list });
+    list.forEach(n => used.add(n));
+  }
+  seasons.sort((a, b) => a.y - b.y || a.key.localeCompare(b.key));
+
+  const pool = [...used].sort((a, b) => a - b);
+  const local = new Map(pool.map((n, i) => [n, i]));
+  /* Directory order is famous-first: the top of the pool rates 94, the bottom 62. */
+  const prime = pool.map((n, i) => Math.round(62 + 32 * Math.pow(1 - i / Math.max(1, pool.length - 1), 2.2)));
+  const b36 = (v, w) => Math.max(0, Math.min(Math.pow(36, w) - 1, v)).toString(36).padStart(w, '0');
+  const perYear = {};
+  seasons.forEach(s => { perYear[s.y] = (perYear[s.y] || 0) + 1; });
+  const thin = Object.entries(perYear).filter(([, c]) => c < 18).map(([y, c]) => y + ' (' + c + ')');
+  console.log(seasons.length + ' Premier League club-seasons, ' + pool.length + ' players' + (thin.length ? '; short seasons: ' + thin.join(', ') : ''));
+  return {
+    v: 1,
+    names: pool.map(n => players[n].name.replace(/\|/g, '/')).join('|'),
+    birth: pool.map(n => b36(players[n].birth ? players[n].birth - 1800 : 0, 2)).join(''),
+    prime: prime.map(r => b36(r, 2)).join(''),
+    pos: pool.map(n => players[n].pos).join(''),
+    clubs: Object.fromEntries([...plKeys].map(k => [k, [teams.find(t => t.key === k).name].concat(KIT[k] || ['#444444', '#FFFFFF'])])),
+    seasons: seasons.map(s => [s.key, s.y, s.list.map(n => local.get(n).toString(36)).join(',')])
+  };
 }
 
 /* ─────────────── shaping ─────────────── */
@@ -643,6 +772,8 @@ async function main() {
   }
   console.log(cats.length + ' Pointless/LONGSHOTS sets, ' + boards.length + ' 501 boards');
 
+  const pl = await plSeasons(teams, players, rowsBy);
+
   /* ── directories for the Top-10 lists ── */
   const dirs = await directories();
   const tidy = s => s.replace(/\s*\((football|soccer)( club)?\)$/i, '').trim();
@@ -690,8 +821,9 @@ async function main() {
   fs.writeFileSync(path.join(ROOT, 'js/data/db.js'), header + 'window.FA_DB=' + JSON.stringify(db) + ';\n');
   fs.writeFileSync(path.join(ROOT, 'js/data/categories.js'), header +
     'window.FA_SETS=' + JSON.stringify({ sets: cats, boards }) + ';\n');
+  fs.writeFileSync(path.join(ROOT, 'js/data/plseasons.js'), header + 'window.FA_PL=' + JSON.stringify(pl) + ';\n');
   const kb = f => (fs.statSync(path.join(ROOT, f)).size / 1024).toFixed(0) + ' KB';
-  console.log('wrote js/data/db.js (' + kb('js/data/db.js') + '), js/data/categories.js (' + kb('js/data/categories.js') + ')');
+  console.log('wrote js/data/db.js (' + kb('js/data/db.js') + '), js/data/categories.js (' + kb('js/data/categories.js') + '), js/data/plseasons.js (' + kb('js/data/plseasons.js') + ')');
   console.log(clubs.length + ' clubs, ' + managers.length + ' managers, ' + nations.length + ' nations in the list directories');
 }
 

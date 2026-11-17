@@ -59,6 +59,8 @@
     g.FA_LISTS = d.lists;
     g.FA_LADDERS = d.ladders;
     g.FA_SEASONS = d.seasons;
+    /* Optional: feeds from before 38-0's era slider have no Premier League squads. */
+    if (d.pl && Array.isArray(d.pl.seasons) && d.pl.seasons.length >= 100) g.FA_PL = d.pl;
     if (g.Footy && g.Footy.reload) g.Footy.reload(d.db, d.sets);
     active = { built: d.built, sha: d.sha || '' };
   }
