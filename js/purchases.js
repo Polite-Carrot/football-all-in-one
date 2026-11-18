@@ -5,8 +5,8 @@
  * phone asks it.
  *
  * PRODUCT_ID must match, character for character, the product ID created in
- * App Store Connect (In-App Purchases, type Non-Consumable) AND in Google Play
- * Console (Monetize > Products > In-app products). The price shown in the
+ * its platform's store: App Store Connect (Non-Consumable) or Google Play
+ * Console (one-time, non-consumable). The price shown in the
  * game always comes from the store, in the player's own currency; there is
  * no price in this file.
  *
@@ -26,7 +26,9 @@
  * hidden. */
 
 (function () {
-  var PRODUCT_ID = "remove_ads";
+  var PRODUCT_ID = platform() === "ios"
+    ? "com.politecarrot.footballallinone.remove_ads"
+    : "remove_ads";
   var OWNED_KEY = "footballaio.removeAds.v1";
 
   var state = {

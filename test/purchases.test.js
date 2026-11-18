@@ -2,11 +2,13 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const vm = require('node:vm');
 const fs = require('node:fs');
+const IOS_PRODUCT_ID = 'com.politecarrot.footballallinone.remove_ads';
 
 /* js/purchases.js against a fake NativePurchases plugin. `owned` is what the
    store says the player owns; each test reshapes the plugin as it needs. */
 function setup({ platform = 'ios', native = true, stored = null, fail = false } = {}) {
   const calls = [];
+  const productId = platform === 'ios' ? IOS_PRODUCT_ID : 'remove_ads';
   const storage = new Map(stored === null ? [] : [['footballaio.removeAds.v1', stored]]);
   const store = { owned: [], pending: false, fail };
   const plugin = {
@@ -14,16 +16,19 @@ function setup({ platform = 'ios', native = true, stored = null, fail = false } 
       calls.push(['getPurchases', opts]);
       if (store.fail) throw new Error('offline');
       const list = store.owned.map(id => ({ productIdentifier: id, purchaseState: '1' }));
-      if (store.pending) list.push({ productIdentifier: 'remove_ads', purchaseState: '2' });
+      if (store.pending) list.push({ productIdentifier: productId, purchaseState: '2' });
       return { purchases: list };
     },
     async restorePurchases() { calls.push(['restorePurchases']); },
-    async getProducts() { return { products: [{ identifier: 'remove_ads', priceString: '£1.99', title: 'Remove Ads' }] }; },
+    async getProducts(opts) {
+      calls.push(['getProducts', opts]);
+      return { products: [{ identifier: productId, priceString: '£1.99', title: 'Remove Ads' }] };
+    },
     async purchaseProduct(opts) {
       calls.push(['purchaseProduct', opts]);
       if (store.reject) { const e = new Error(store.reject.message); e.code = store.reject.code; throw e; }
-      store.owned.push('remove_ads');
-      return { productIdentifier: 'remove_ads', transactionId: '1' };
+      store.owned.push(productId);
+      return { productIdentifier: productId, transactionId: '1' };
     },
     async addListener(name, fn) { calls.push(['addListener', name]); store.listener = fn; },
   };
@@ -43,6 +48,9 @@ function setup({ platform = 'ios', native = true, stored = null, fail = false } 
 test('a fresh install that owns nothing shows ads and the store price', async () => {
   const f = setup();
   await f.settle(); await f.P.refresh();
+  assert.equal(f.P.PRODUCT_ID, IOS_PRODUCT_ID);
+  const lookup = f.calls.find(call => call[0] === 'getProducts')[1];
+  assert.equal(JSON.stringify(lookup), JSON.stringify({ productIdentifiers: [IOS_PRODUCT_ID], productType: 'inapp' }));
   assert.equal(f.P.adsRemoved(), false);
   assert.equal(f.P.status().price, '£1.99');
 });
@@ -54,8 +62,29 @@ test('buying removes ads and is remembered locally', async () => {
   assert.equal(f.P.adsRemoved(), true);
   assert.equal(f.storage.get('footballaio.removeAds.v1'), '1');
   const buy = f.calls.find(c => c[0] === 'purchaseProduct')[1];
-  assert.equal(buy.productIdentifier, 'remove_ads');
+  assert.equal(buy.productIdentifier, IOS_PRODUCT_ID);
   assert.equal(buy.isConsumable, false);
+});
+
+test('Android keeps remove_ads for product lookup and non-consumable purchase', async () => {
+  const fixture = setup({ platform: 'android' });
+  await fixture.settle(); await fixture.P.refresh();
+  assert.equal(fixture.P.PRODUCT_ID, 'remove_ads');
+  const lookup = fixture.calls.find(call => call[0] === 'getProducts')[1];
+  assert.equal(JSON.stringify(lookup), JSON.stringify({ productIdentifiers: ['remove_ads'], productType: 'inapp' }));
+  assert.equal(await fixture.P.buy(), 'owned');
+  const purchase = fixture.calls.find(call => call[0] === 'purchaseProduct')[1];
+  assert.equal(purchase.productIdentifier, 'remove_ads');
+  assert.equal(purchase.isConsumable, false);
+  assert.equal(fixture.P.adsRemoved(), true);
+});
+
+test('iOS does not restore the Android product ID as its own entitlement', async () => {
+  const fixture = setup();
+  await fixture.settle(); await fixture.P.refresh();
+  fixture.store.owned.push('remove_ads');
+  assert.equal(await fixture.P.restore(), false);
+  assert.equal(fixture.P.adsRemoved(), false);
 });
 
 test('iOS asks only for current entitlements, so refunds drop out', async () => {
@@ -119,13 +148,15 @@ test('"already owned" on Android turns into a restore', async () => {
   assert.equal(f.P.adsRemoved(), true);
 });
 
-test('Restore finds a purchase made on another device', async () => {
-  const f = setup();
-  await f.settle(); await f.P.refresh();
-  f.store.owned.push('remove_ads');
-  assert.equal(await f.P.restore(), true);
-  assert.equal(f.P.adsRemoved(), true);
-});
+for (const platform of ['ios', 'android']) {
+  test('Restore finds a purchase made on another ' + platform + ' device', async () => {
+    const fixture = setup({ platform });
+    await fixture.settle(); await fixture.P.refresh();
+    fixture.store.owned.push(platform === 'ios' ? IOS_PRODUCT_ID : 'remove_ads');
+    assert.equal(await fixture.P.restore(), true);
+    assert.equal(fixture.P.adsRemoved(), true);
+  });
+}
 
 test('a stale query that started before the purchase cannot undo it', async () => {
   const f = setup();
@@ -144,7 +175,7 @@ test('iOS listens for Ask to Buy approvals and refunds', async () => {
   const f = setup();
   await f.settle();
   assert.ok(f.calls.some(c => c[0] === 'addListener' && c[1] === 'transactionUpdated'));
-  f.store.owned.push('remove_ads');
+  f.store.owned.push(IOS_PRODUCT_ID);
   f.store.listener({}); await f.settle(); await f.settle();
   assert.equal(f.P.adsRemoved(), true);
 });

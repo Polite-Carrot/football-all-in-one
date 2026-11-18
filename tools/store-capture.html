@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Football All-in-One - Store Capture</title>
+<style>
+html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; background: #04110a; }
+iframe { display: block; width: 100%; height: 100%; border: 0; }
+</style>
+</head>
+<body>
+<iframe id="app" title="Football All-in-One" src="../index.html"></iframe>
+<script>
+'use strict';
+const frame = document.getElementById('app');
+const scene = new URLSearchParams(location.search).get('scene') || 'home';
+const pause = milliseconds => new Promise(resolve => setTimeout(resolve, milliseconds));
+window.captureReady = false;
+frame.addEventListener('load', async () => {
+  try {
+    const app = frame.contentWindow;
+    const doc = app.document;
+    await doc.fonts.ready;
+    doc.getElementById('boot')?.remove();
+    doc.querySelectorAll('.overlay').forEach(overlay => { overlay.hidden = true; });
+    app.Sfx.play = () => {};
+    app.Sfx.haptic = () => {};
+    const style = doc.createElement('style');
+    style.textContent = '* { animation-duration: 0s !important; transition-duration: 0s !important; caret-color: transparent !important; }';
+    doc.head.appendChild(style);
+    if (scene === 'iap-review') {
+      app.Purchases.available = () => true;
+      app.Purchases.adsRemoved = () => false;
+      app.Purchases.status = () => ({ available: true, owned: false, pending: false, busy: false, price: null });
+      app.Ads.configured = () => true;
+      doc.getElementById('settings').click();
+    } else if (scene === 'versus') {
+      doc.getElementById('home-versus').click();
+    } else if (scene !== 'home') {
+      await stageGame(app, doc);
+    }
+    doc.activeElement?.blur();
+    doc.querySelectorAll('.scroll').forEach(scroll => { scroll.scrollTop = 0; });
+    doc.getElementById('toast').className = 'toast';
+    await pause(150);
+    window.captureMetrics = {
+      scene,
+      width: app.innerWidth,
+      height: app.innerHeight,
+      games: doc.querySelectorAll('#game-list button').length,
+      game: doc.getElementById('game-title').textContent,
+      question: doc.querySelector('.qcard__text, .ls__q, .by__q')?.textContent || '',
+      answers: doc.querySelectorAll('.slot.is-hit, .chalk__row.is-hit, .pt__row.is-ok, .pt__row.is-zero, .spot.is-filled').length
+    };
+    window.captureReady = true;
+  } catch (error) {
+    window.captureError = error.stack;
+  }
+});
+
+async function stageGame(app, doc) {
+  const game = app.Games.byId[scene];
+  if (!game) throw new Error('Unknown capture scene: ' + scene);
+  doc.querySelectorAll('.screen').forEach(screen => screen.classList.remove('is-active'));
+  const screen = doc.getElementById('screen-game');
+  screen.classList.add('is-active');
+  screen.style.setProperty('--g', game.color);
+  doc.getElementById('game-title').textContent = game.name;
+  doc.getElementById('game-mode').textContent = 'Practice';
+  const root = doc.getElementById('game-root');
+  root.replaceChildren();
+  const pickHandlers = [];
+  const searchBox = app.UI.searchBox;
+  app.UI.searchBox = options => {
+    pickHandlers.push(options.onPick);
+    return searchBox(options);
+  };
+  const footy = app.Footy;
+  let boardIndex = 0;
+  let setIndex = 0;
+  if (scene === '501') {
+    boardIndex = footy.boards().findIndex(board => board.t === 'goals' && /Tottenham/.test(footy.teamName(board.a)));
+    if (boardIndex < 0) throw new Error('Tottenham goals board is missing');
+  }
+  const pointSets = footy.sets().filter(set => set.t !== 'club' && set.n >= 12 && set.n <= 160);
+  if (scene === 'pointless') {
+    setIndex = Math.max(0, pointSets.findIndex(set => set.t === 'both' && /Arsenal/.test(footy.setText(set)) && /Chelsea/.test(footy.setText(set))));
+  }
+  if (scene === 'thirtyeight') {
+    app.Store.write('footballaio.t38.v1', JSON.stringify({ formation: '4-3-3', hard: false, level: 'medium', rate: 'prime', from: 1997, to: 2016 }));
+  }
+  let correctOption = '';
+  if (scene === 'backyourself') {
+    const shuffle = app.Daily.shuffle;
+    app.Daily.shuffle = (items, random) => {
+      if (items.length === 4 && items.every(item => typeof item === 'string')) correctOption = items[0];
+      return shuffle(items, random);
+    };
+  }
+  const context = {
+    root,
+    mode: 'practice',
+    date: new Date(2026, 10, 17),
+    number: 1,
+    rand: app.Daily.rng('app-store-' + scene + '-4'),
+    choose: () => scene === '501' ? boardIndex : scene === 'pointless' ? setIndex : 0,
+    setMeta: text => { doc.getElementById('game-meta').textContent = text; },
+    moved: () => {},
+    finish: () => {}
+  };
+  const round = game.start(context);
+  const answer = player => pickHandlers[0]({ id: player, label: footy.name(player) });
+  if (scene === 'tenable' || scene === 'tension') {
+    const definition = app.FA_LISTS[0];
+    if (scene === 'tension') doc.querySelector('.tx__go').click();
+    const slots = [...doc.querySelectorAll('.slot')];
+    const indexes = scene === 'tenable' ? [0, 1, 2, 5, 7, 9] : slots.map((slot, index) => index).filter(index => !slots[index].classList.contains('slot--killer')).slice(0, 4);
+    indexes.forEach(index => {
+      const name = definition.a[index][1];
+      const entry = footy.search('player', name, 12).find(result => result.label === name);
+      if (!entry) throw new Error('Capture answer missing: ' + name);
+      pickHandlers[0](entry);
+    });
+  } else if (scene === '501') {
+    const board = footy.boards()[boardIndex];
+    const candidates = footy.team(board.a)._list.slice().sort((first, second) => footy.fame(second) - footy.fame(first));
+    let remaining = 501;
+    let thrown = 0;
+    for (const player of candidates) {
+      const value = footy.boardValue(board, player);
+      if (value.kind !== 'value' || value.value < 15 || value.value > 180 || value.value >= remaining) continue;
+      answer(player);
+      remaining -= value.value;
+      if (++thrown === 3) break;
+    }
+  } else if (scene === 'pointless') {
+    const members = footy.setMembers(pointSets[setIndex]);
+    const ranks = footy.fameRanks(members);
+    const sorted = members.slice().sort((first, second) => ranks.get(first) - ranks.get(second));
+    for (const fraction of [0.35, 0.12, 0.22]) {
+      answer(sorted[Math.floor((sorted.length - 1) * fraction)]);
+      await pause(400);
+    }
+  } else if (scene === 'longshots') {
+    const question = doc.querySelector('.ls__q').textContent;
+    const set = footy.sets().find(candidate => footy.setText(candidate) === question);
+    if (!set) throw new Error('Cannot resolve LONGSHOTS capture question');
+    const members = footy.setMembers(set);
+    const ranks = footy.fameRanks(members);
+    const player = members.slice().sort((first, second) => Math.abs(ranks.get(first) - 0.12) - Math.abs(ranks.get(second) - 0.12))[0];
+    answer(player);
+    await until(() => doc.querySelector('.ls__verdict.is-on'));
+  } else if (scene === 'backyourself') {
+    const option = [...doc.querySelectorAll('.by__opts button')].find(button => button.textContent === correctOption);
+    if (!option) throw new Error('Cannot resolve Back Yourself capture answer');
+    option.click();
+  } else if (scene === 'thirtyeight') {
+    doc.querySelector('.t38__setup .btn--primary').click();
+    for (let turn = 0; turn < 9; turn++) {
+      doc.querySelector('.t38__actions .btn--primary').click();
+      await until(() => !doc.querySelector('.reel.is-spinning') && doc.querySelector('.squad__row[role="button"]'));
+      if (turn === 8) break;
+      const rows = [...doc.querySelectorAll('.squad__row[role="button"]')];
+      const goalkeeper = turn === 0 && rows.find(row => row.querySelector('.pos').textContent === 'GK');
+      const best = rows.sort((first, second) => Number(second.querySelector('.squad__rating').textContent) - Number(first.querySelector('.squad__rating').textContent))[0];
+      (goalkeeper || best).click();
+    }
+  }
+  await pause(450);
+  round.stop();
+}
+
+async function until(check) {
+  const deadline = Date.now() + 12000;
+  while (!check()) {
+    if (Date.now() > deadline) throw new Error('Capture scene did not settle: ' + scene);
+    await pause(25);
+  }
+}
+</script>
+</body>
+</html>

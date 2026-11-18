@@ -1,0 +1,766 @@
+{
+  "exports": [
+    {
+      "file": "captures/mobile/01-seven-games.png",
+      "width": 1320,
+      "height": 2868,
+      "capture": {
+        "scene": "home",
+        "width": 440,
+        "height": 956,
+        "games": 7,
+        "game": "",
+        "question": "",
+        "answers": 0
+      },
+      "mode": "RGB",
+      "bytes": 1312838
+    },
+    {
+      "file": "previews/mobile/01-seven-games.png",
+      "width": 886,
+      "height": 1920,
+      "mode": "RGB",
+      "bytes": 465555
+    },
+    {
+      "file": "uploads/iphone-6.9/01-seven-games.png",
+      "width": 1320,
+      "height": 2868,
+      "mode": "RGB",
+      "bytes": 1110182
+    },
+    {
+      "file": "captures/mobile/02-tenable.png",
+      "width": 1320,
+      "height": 2868,
+      "capture": {
+        "scene": "tenable",
+        "width": 440,
+        "height": 956,
+        "games": 7,
+        "game": "Football Tenable",
+        "question": "Ballon d'Or winners, 2000\u20132009",
+        "answers": 6
+      },
+      "mode": "RGB",
+      "bytes": 826573
+    },
+    {
+      "file": "previews/mobile/02-tenable.png",
+      "width": 886,
+      "height": 1920,
+      "mode": "RGB",
+      "bytes": 316560
+    },
+    {
+      "file": "uploads/iphone-6.9/02-tenable.png",
+      "width": 1320,
+      "height": 2868,
+      "mode": "RGB",
+      "bytes": 798830
+    },
+    {
+      "file": "captures/mobile/03-501.png",
+      "width": 1320,
+      "height": 2868,
+      "capture": {
+        "scene": "501",
+        "width": 440,
+        "height": 956,
+        "games": 7,
+        "game": "501",
+        "question": "League goals for Tottenham Hotspur",
+        "answers": 3
+      },
+      "mode": "RGB",
+      "bytes": 566326
+    },
+    {
+      "file": "previews/mobile/03-501.png",
+      "width": 886,
+      "height": 1920,
+      "mode": "RGB",
+      "bytes": 260806
+    },
+    {
+      "file": "uploads/iphone-6.9/03-501.png",
+      "width": 1320,
+      "height": 2868,
+      "mode": "RGB",
+      "bytes": 578609
+    },
+    {
+      "file": "captures/mobile/04-pointless.png",
+      "width": 1320,
+      "height": 2868,
+      "capture": {
+        "scene": "pointless",
+        "width": 440,
+        "height": 956,
+        "games": 7,
+        "game": "Pointless",
+        "question": "Played for both Arsenal and Chelsea",
+        "answers": 3
+      },
+      "mode": "RGB",
+      "bytes": 572638
+    },
+    {
+      "file": "previews/mobile/04-pointless.png",
+      "width": 886,
+      "height": 1920,
+      "mode": "RGB",
+      "bytes": 260909
+    },
+    {
+      "file": "uploads/iphone-6.9/04-pointless.png",
+      "width": 1320,
+      "height": 2868,
+      "mode": "RGB",
+      "bytes": 599815
+    },
+    {
+      "file": "captures/mobile/05-longshots.png",
+      "width": 1320,
+      "height": 2868,
+      "capture": {
+        "scene": "longshots",
+        "width": 440,
+        "height": 956,
+        "games": 7,
+        "game": "LONGSHOTS",
+        "question": "Played for Luton Town",
+        "answers": 0
+      },
+      "mode": "RGB",
+      "bytes": 451979
+    },
+    {
+      "file": "previews/mobile/05-longshots.png",
+      "width": 886,
+      "height": 1920,
+      "mode": "RGB",
+      "bytes": 214562
+    },
+    {
+      "file": "uploads/iphone-6.9/05-longshots.png",
+      "width": 1320,
+      "height": 2868,
+      "mode": "RGB",
+      "bytes": 499511
+    },
+    {
+      "file": "captures/mobile/06-tension.png",
+      "width": 1320,
+      "height": 2868,
+      "capture": {
+        "scene": "tension",
+        "width": 440,
+        "height": 956,
+        "games": 7,
+        "game": "Tension",
+        "question": "Ballon d'Or winners, 2000\u20132009",
+        "answers": 4
+      },
+      "mode": "RGB",
+      "bytes": 855600
+    },
+    {
+      "file": "previews/mobile/06-tension.png",
+      "width": 886,
+      "height": 1920,
+      "mode": "RGB",
+      "bytes": 323864
+    },
+    {
+      "file": "uploads/iphone-6.9/06-tension.png",
+      "width": 1320,
+      "height": 2868,
+      "mode": "RGB",
+      "bytes": 796240
+    },
+    {
+      "file": "captures/mobile/07-back-yourself.png",
+      "width": 1320,
+      "height": 2868,
+      "capture": {
+        "scene": "backyourself",
+        "width": 440,
+        "height": 956,
+        "games": 7,
+        "game": "Back Yourself",
+        "question": "Which of these played for Aston Villa?",
+        "answers": 0
+      },
+      "mode": "RGB",
+      "bytes": 467224
+    },
+    {
+      "file": "previews/mobile/07-back-yourself.png",
+      "width": 886,
+      "height": 1920,
+      "mode": "RGB",
+      "bytes": 258310
+    },
+    {
+      "file": "uploads/iphone-6.9/07-back-yourself.png",
+      "width": 1320,
+      "height": 2868,
+      "mode": "RGB",
+      "bytes": 571857
+    },
+    {
+      "file": "captures/mobile/08-38-0.png",
+      "width": 1320,
+      "height": 2868,
+      "capture": {
+        "scene": "thirtyeight",
+        "width": 440,
+        "height": 956,
+        "games": 7,
+        "game": "38-0",
+        "question": "",
+        "answers": 8
+      },
+      "mode": "RGB",
+      "bytes": 592486
+    },
+    {
+      "file": "previews/mobile/08-38-0.png",
+      "width": 886,
+      "height": 1920,
+      "mode": "RGB",
+      "bytes": 324833
+    },
+    {
+      "file": "uploads/iphone-6.9/08-38-0.png",
+      "width": 1320,
+      "height": 2868,
+      "mode": "RGB",
+      "bytes": 632507
+    },
+    {
+      "file": "captures/mobile/09-versus.png",
+      "width": 1320,
+      "height": 2868,
+      "capture": {
+        "scene": "versus",
+        "width": 440,
+        "height": 956,
+        "games": 7,
+        "game": "",
+        "question": "",
+        "answers": 0
+      },
+      "mode": "RGB",
+      "bytes": 627806
+    },
+    {
+      "file": "previews/mobile/09-versus.png",
+      "width": 886,
+      "height": 1920,
+      "mode": "RGB",
+      "bytes": 289448
+    },
+    {
+      "file": "uploads/iphone-6.9/09-versus.png",
+      "width": 1320,
+      "height": 2868,
+      "mode": "RGB",
+      "bytes": 663280
+    },
+    {
+      "file": "captures/ipad/01-seven-games.png",
+      "width": 2064,
+      "height": 2752,
+      "capture": {
+        "scene": "home",
+        "width": 1032,
+        "height": 1376,
+        "games": 7,
+        "game": "",
+        "question": "",
+        "answers": 0
+      },
+      "mode": "RGB",
+      "bytes": 1032198
+    },
+    {
+      "file": "previews/ipad/01-seven-games.png",
+      "width": 886,
+      "height": 1920,
+      "mode": "RGB",
+      "bytes": 232523
+    },
+    {
+      "file": "captures/ipad/02-tenable.png",
+      "width": 2064,
+      "height": 2752,
+      "capture": {
+        "scene": "tenable",
+        "width": 1032,
+        "height": 1376,
+        "games": 7,
+        "game": "Football Tenable",
+        "question": "Ballon d'Or winners, 2000\u20132009",
+        "answers": 6
+      },
+      "mode": "RGB",
+      "bytes": 743414
+    },
+    {
+      "file": "previews/ipad/02-tenable.png",
+      "width": 886,
+      "height": 1920,
+      "mode": "RGB",
+      "bytes": 185864
+    },
+    {
+      "file": "captures/ipad/03-501.png",
+      "width": 2064,
+      "height": 2752,
+      "capture": {
+        "scene": "501",
+        "width": 1032,
+        "height": 1376,
+        "games": 7,
+        "game": "501",
+        "question": "League goals for Tottenham Hotspur",
+        "answers": 3
+      },
+      "mode": "RGB",
+      "bytes": 532245
+    },
+    {
+      "file": "previews/ipad/03-501.png",
+      "width": 886,
+      "height": 1920,
+      "mode": "RGB",
+      "bytes": 158536
+    },
+    {
+      "file": "captures/ipad/04-pointless.png",
+      "width": 2064,
+      "height": 2752,
+      "capture": {
+        "scene": "pointless",
+        "width": 1032,
+        "height": 1376,
+        "games": 7,
+        "game": "Pointless",
+        "question": "Played for both Arsenal and Chelsea",
+        "answers": 3
+      },
+      "mode": "RGB",
+      "bytes": 556004
+    },
+    {
+      "file": "previews/ipad/04-pointless.png",
+      "width": 886,
+      "height": 1920,
+      "mode": "RGB",
+      "bytes": 159123
+    },
+    {
+      "file": "captures/ipad/05-longshots.png",
+      "width": 2064,
+      "height": 2752,
+      "capture": {
+        "scene": "longshots",
+        "width": 1032,
+        "height": 1376,
+        "games": 7,
+        "game": "LONGSHOTS",
+        "question": "Played for Luton Town",
+        "answers": 0
+      },
+      "mode": "RGB",
+      "bytes": 485100
+    },
+    {
+      "file": "previews/ipad/05-longshots.png",
+      "width": 886,
+      "height": 1920,
+      "mode": "RGB",
+      "bytes": 149186
+    },
+    {
+      "file": "captures/ipad/06-tension.png",
+      "width": 2064,
+      "height": 2752,
+      "capture": {
+        "scene": "tension",
+        "width": 1032,
+        "height": 1376,
+        "games": 7,
+        "game": "Tension",
+        "question": "Ballon d'Or winners, 2000\u20132009",
+        "answers": 4
+      },
+      "mode": "RGB",
+      "bytes": 750748
+    },
+    {
+      "file": "previews/ipad/06-tension.png",
+      "width": 886,
+      "height": 1920,
+      "mode": "RGB",
+      "bytes": 187809
+    },
+    {
+      "file": "captures/ipad/07-back-yourself.png",
+      "width": 2064,
+      "height": 2752,
+      "capture": {
+        "scene": "backyourself",
+        "width": 1032,
+        "height": 1376,
+        "games": 7,
+        "game": "Back Yourself",
+        "question": "Which of these played for Aston Villa?",
+        "answers": 0
+      },
+      "mode": "RGB",
+      "bytes": 476244
+    },
+    {
+      "file": "previews/ipad/07-back-yourself.png",
+      "width": 886,
+      "height": 1920,
+      "mode": "RGB",
+      "bytes": 162242
+    },
+    {
+      "file": "captures/ipad/08-38-0.png",
+      "width": 2064,
+      "height": 2752,
+      "capture": {
+        "scene": "thirtyeight",
+        "width": 1032,
+        "height": 1376,
+        "games": 7,
+        "game": "38-0",
+        "question": "",
+        "answers": 8
+      },
+      "mode": "RGB",
+      "bytes": 687737
+    },
+    {
+      "file": "previews/ipad/08-38-0.png",
+      "width": 886,
+      "height": 1920,
+      "mode": "RGB",
+      "bytes": 215519
+    },
+    {
+      "file": "captures/ipad/09-versus.png",
+      "width": 2064,
+      "height": 2752,
+      "capture": {
+        "scene": "versus",
+        "width": 1032,
+        "height": 1376,
+        "games": 7,
+        "game": "",
+        "question": "",
+        "answers": 0
+      },
+      "mode": "RGB",
+      "bytes": 719336
+    },
+    {
+      "file": "previews/ipad/09-versus.png",
+      "width": 886,
+      "height": 1920,
+      "mode": "RGB",
+      "bytes": 211351
+    },
+    {
+      "file": "promotional/iphone/01-seven-games.png",
+      "width": 1920,
+      "height": 1280,
+      "mode": "RGB",
+      "bytes": 327590
+    },
+    {
+      "file": "promotional/iphone/02-tenable.png",
+      "width": 1920,
+      "height": 1280,
+      "mode": "RGB",
+      "bytes": 226488
+    },
+    {
+      "file": "promotional/iphone/03-501.png",
+      "width": 1920,
+      "height": 1280,
+      "mode": "RGB",
+      "bytes": 194430
+    },
+    {
+      "file": "promotional/iphone/04-pointless.png",
+      "width": 1920,
+      "height": 1280,
+      "mode": "RGB",
+      "bytes": 191834
+    },
+    {
+      "file": "promotional/iphone/05-longshots.png",
+      "width": 1920,
+      "height": 1280,
+      "mode": "RGB",
+      "bytes": 165720
+    },
+    {
+      "file": "promotional/iphone/06-tension.png",
+      "width": 1920,
+      "height": 1280,
+      "mode": "RGB",
+      "bytes": 234641
+    },
+    {
+      "file": "promotional/iphone/07-back-yourself.png",
+      "width": 1920,
+      "height": 1280,
+      "mode": "RGB",
+      "bytes": 191048
+    },
+    {
+      "file": "promotional/iphone/08-38-0.png",
+      "width": 1920,
+      "height": 1280,
+      "mode": "RGB",
+      "bytes": 242168
+    },
+    {
+      "file": "promotional/iphone/09-versus.png",
+      "width": 1920,
+      "height": 1280,
+      "mode": "RGB",
+      "bytes": 210698
+    },
+    {
+      "file": "promotional/ipad/01-seven-games.png",
+      "width": 1920,
+      "height": 1280,
+      "mode": "RGB",
+      "bytes": 230809
+    },
+    {
+      "file": "promotional/ipad/02-tenable.png",
+      "width": 1920,
+      "height": 1280,
+      "mode": "RGB",
+      "bytes": 186231
+    },
+    {
+      "file": "promotional/ipad/03-501.png",
+      "width": 1920,
+      "height": 1280,
+      "mode": "RGB",
+      "bytes": 158570
+    },
+    {
+      "file": "promotional/ipad/04-pointless.png",
+      "width": 1920,
+      "height": 1280,
+      "mode": "RGB",
+      "bytes": 159588
+    },
+    {
+      "file": "promotional/ipad/05-longshots.png",
+      "width": 1920,
+      "height": 1280,
+      "mode": "RGB",
+      "bytes": 149813
+    },
+    {
+      "file": "promotional/ipad/06-tension.png",
+      "width": 1920,
+      "height": 1280,
+      "mode": "RGB",
+      "bytes": 186264
+    },
+    {
+      "file": "promotional/ipad/07-back-yourself.png",
+      "width": 1920,
+      "height": 1280,
+      "mode": "RGB",
+      "bytes": 164888
+    },
+    {
+      "file": "promotional/ipad/08-38-0.png",
+      "width": 1920,
+      "height": 1280,
+      "mode": "RGB",
+      "bytes": 218386
+    },
+    {
+      "file": "promotional/ipad/09-versus.png",
+      "width": 1920,
+      "height": 1280,
+      "mode": "RGB",
+      "bytes": 211399
+    },
+    {
+      "file": "header-5244x2950.png",
+      "width": 5244,
+      "height": 2950,
+      "mode": "RGB",
+      "bytes": 255899
+    },
+    {
+      "file": "search-results-3840x2560.png",
+      "width": 3840,
+      "height": 2560,
+      "mode": "RGB",
+      "bytes": 201955
+    },
+    {
+      "file": "uploads/iphone-6.3/01-seven-games.png",
+      "width": 1206,
+      "height": 2622,
+      "mode": "RGB",
+      "bytes": 1003828
+    },
+    {
+      "file": "uploads/iphone-6.3/02-tenable.png",
+      "width": 1206,
+      "height": 2622,
+      "mode": "RGB",
+      "bytes": 727409
+    },
+    {
+      "file": "uploads/iphone-6.3/03-501.png",
+      "width": 1206,
+      "height": 2622,
+      "mode": "RGB",
+      "bytes": 531865
+    },
+    {
+      "file": "uploads/iphone-6.3/04-pointless.png",
+      "width": 1206,
+      "height": 2622,
+      "mode": "RGB",
+      "bytes": 549522
+    },
+    {
+      "file": "uploads/iphone-6.3/05-longshots.png",
+      "width": 1206,
+      "height": 2622,
+      "mode": "RGB",
+      "bytes": 463692
+    },
+    {
+      "file": "uploads/iphone-6.3/06-tension.png",
+      "width": 1206,
+      "height": 2622,
+      "mode": "RGB",
+      "bytes": 727566
+    },
+    {
+      "file": "uploads/iphone-6.3/07-back-yourself.png",
+      "width": 1206,
+      "height": 2622,
+      "mode": "RGB",
+      "bytes": 529759
+    },
+    {
+      "file": "uploads/iphone-6.3/08-38-0.png",
+      "width": 1206,
+      "height": 2622,
+      "mode": "RGB",
+      "bytes": 579129
+    },
+    {
+      "file": "uploads/iphone-6.3/09-versus.png",
+      "width": 1206,
+      "height": 2622,
+      "mode": "RGB",
+      "bytes": 605867
+    },
+    {
+      "file": "uploads/ipad-13/01-seven-games.png",
+      "width": 2064,
+      "height": 2752,
+      "mode": "RGB",
+      "bytes": 910654
+    },
+    {
+      "file": "uploads/ipad-13/02-tenable.png",
+      "width": 2064,
+      "height": 2752,
+      "mode": "RGB",
+      "bytes": 757673
+    },
+    {
+      "file": "uploads/ipad-13/03-501.png",
+      "width": 2064,
+      "height": 2752,
+      "mode": "RGB",
+      "bytes": 603621
+    },
+    {
+      "file": "uploads/ipad-13/04-pointless.png",
+      "width": 2064,
+      "height": 2752,
+      "mode": "RGB",
+      "bytes": 628007
+    },
+    {
+      "file": "uploads/ipad-13/05-longshots.png",
+      "width": 2064,
+      "height": 2752,
+      "mode": "RGB",
+      "bytes": 591042
+    },
+    {
+      "file": "uploads/ipad-13/06-tension.png",
+      "width": 2064,
+      "height": 2752,
+      "mode": "RGB",
+      "bytes": 751290
+    },
+    {
+      "file": "uploads/ipad-13/07-back-yourself.png",
+      "width": 2064,
+      "height": 2752,
+      "mode": "RGB",
+      "bytes": 619109
+    },
+    {
+      "file": "uploads/ipad-13/08-38-0.png",
+      "width": 2064,
+      "height": 2752,
+      "mode": "RGB",
+      "bytes": 731746
+    },
+    {
+      "file": "uploads/ipad-13/09-versus.png",
+      "width": 2064,
+      "height": 2752,
+      "mode": "RGB",
+      "bytes": 777314
+    },
+    {
+      "file": "review/remove-ads-1206x2622.png",
+      "width": 1206,
+      "height": 2622,
+      "capture": {
+        "scene": "iap-review",
+        "width": 402,
+        "height": 874,
+        "games": 7,
+        "game": "",
+        "question": "",
+        "answers": 0,
+        "purpose": "iap-review",
+        "nativeControlsFixture": true,
+        "storePrice": null
+      },
+      "mode": "RGB",
+      "bytes": 339606
+    }
+  ]
+}
