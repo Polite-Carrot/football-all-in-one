@@ -70,6 +70,7 @@
     <!-- Permissions -->
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="com.android.vending.BILLING" />
     <!-- Required by targetSdk 33+ for Unity Ads to read the Advertising ID. -->
     <uses-permission android:name="com.google.android.gms.permission.AD_ID" />
     <!-- Daily reminders are scheduled as inexact alarms (js/reminders.js), so

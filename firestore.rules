@@ -23,6 +23,18 @@ service cloud.firestore {
         && request.resource.data.created == request.time;
       allow update, delete: if false;
     }
+    // Private player feedback (js/feedback.js): write-only from the app.
+    match /feedback/{id} {
+      allow create: if id.matches('^[a-z0-9]{20}$')
+        && request.resource.data.keys().hasOnly(['message', 'platform', 'played', 'created'])
+        && request.resource.data.message is string
+        && request.resource.data.message.size() > 0
+        && request.resource.data.message.size() <= 1000
+        && request.resource.data.platform in ['ios', 'android', 'web']
+        && request.resource.data.played is int
+        && request.resource.data.created == request.time;
+      allow read, update, delete: if false;
+    }
     match /{document=**} {
       allow read, write: if false;
     }

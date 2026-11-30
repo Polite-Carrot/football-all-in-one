@@ -77,6 +77,21 @@ test('question sets and 501 boards resolve to real players', () => {
   }
 });
 
+test('caps missing from Wikidata still count for national-team questions', () => {
+  const set = Footy.sets().find(s => s.id === 'nt-sco-everton');
+  const names = Footy.setMembers(set).map(Footy.name);
+  assert.ok(names.includes('Nathan Patterson'), 'Scotland internationals who played for Everton');
+});
+
+test('modern players are found by the name fans use, with their teams', () => {
+  const cases = [['Paul Hanlon', 'sco'], ['Issa Diop', 'westham'], ['Calvin Ramsay', 'sco'], ['Jean Michaël Seri', 'fulham']];
+  for (const [player, team] of cases) {
+    const hit = Footy.search('player', player, 5).find(e => Footy.norm(e.label) === Footy.norm(player));
+    assert.ok(hit, player + ' is searchable by name');
+    assert.ok(Footy.team(team)._set.has(hit.id), player + ' played for ' + team);
+  }
+});
+
 test('search finds players by surname, without accents, famous first', () => {
   const hits = Footy.search('player', 'henry', 5).map(h => h.label);
   assert.equal(hits[0], 'Thierry Henry');

@@ -37,6 +37,7 @@ ios/App/App/public/
 # Secrets / signing
 *.keystore
 *.jks
+android/keystore.properties
 
 # data feed packaging (tools/publish-feed.js)
 _site/

@@ -17,7 +17,7 @@
 
   /* Analytics is undecided only until the first-run question is answered.
      Personalised ads is always a local intent, defaulting to off. */
-  var prefs = { sound: true, haptics: true, analytics: null, personalizedAds: false };
+  var prefs = { sound: true, haptics: true, analytics: null, personalizedAds: false, reviewAsked: false };
   var progress = freshProgress();
   var state = { screen: 'home', gameId: null, mode: null, round: null, result: null, playing: false, finished: false, lobby: 'game', vs: null };
 
@@ -36,6 +36,7 @@
         if (typeof p.haptics === 'boolean') prefs.haptics = p.haptics;
         if (typeof p.analytics === 'boolean') prefs.analytics = p.analytics;
         if (typeof p.personalizedAds === 'boolean') prefs.personalizedAds = p.personalizedAds;
+        if (p.reviewAsked === true) prefs.reviewAsked = true;
       }
     } catch (e) { /* corrupt — stick with defaults */ }
   }
@@ -424,7 +425,8 @@
     await (window.Ads ? window.Ads.maybeShowInterstitial() : Promise.resolve(false));
     leaveRound();
     history.back();
-    maybeOfferReminder();
+    await maybeOfferReminder();
+    setTimeout(maybeAskReview, 600);
   }
 
   async function resultAgain() {
@@ -1682,6 +1684,89 @@
 
   function closeReminderOffer() { $('reminder-offer').hidden = true; }
 
+  /* ───────── review ask and private feedback (js/feedback.js) ───────── */
+
+  var REVIEW_AFTER_DAILIES = 7;
+
+  function nativePlatform() {
+    var C = window.Capacitor;
+    return C && C.isNativePlatform && C.isNativePlatform() ? C.getPlatform() : '';
+  }
+
+  function dailiesCompleted() {
+    var n = 0;
+    Object.keys(progress.daily).forEach(function (day) {
+      var games = progress.daily[day];
+      Object.keys(games).forEach(function (id) { if (games[id].d !== 'Unfinished') n++; });
+    });
+    return n;
+  }
+
+  /* Once per install, back on a menu, never over another dialog. The flag
+     lives in prefs, so "Reset progress" does not ask again. */
+  function maybeAskReview() {
+    if (prefs.reviewAsked || !nativePlatform() || state.playing || state.vs) return;
+    if (!window.Feedback || !window.Feedback.configured()) return;
+    if (dailiesCompleted() < REVIEW_AFTER_DAILIES) return;
+    if (document.querySelector('.overlay:not([hidden])') || !$('result').hidden) return;
+    prefs.reviewAsked = true;
+    savePrefs();
+    openModal('review-ask', 'review-yes');
+    track('review_ask', { dailies: dailiesCompleted() });
+  }
+
+  /* The store's own sheet: Apple and Google allow no custom review prompt,
+     and decide themselves whether to show it. */
+  function requestStoreReview() {
+    var C = window.Capacitor;
+    var plugin = C.registerPlugin ? C.registerPlugin('InAppReview') : C.Plugins && C.Plugins.InAppReview;
+    if (plugin) plugin.requestReview().catch(function () {});
+  }
+
+  function openFeedback() {
+    $('feedback-text').value = '';
+    $('feedback-send').disabled = true;
+    $('feedback-note').hidden = true;
+    openModal('feedback', 'feedback-text');
+  }
+
+  async function sendFeedback() {
+    var btn = $('feedback-send');
+    var text = $('feedback-text').value.trim();
+    if (!text || !window.Feedback) return;
+    btn.disabled = true;
+    btn.textContent = 'Sending\u2026';
+    var ok = await window.Feedback.send(text, { platform: nativePlatform(), played: dailiesCompleted() });
+    btn.textContent = 'Send';
+    if (ok) {
+      closeModal('feedback');
+      UI.toast('Thanks, that goes straight to us');
+      track('feedback_sent', {});
+      return;
+    }
+    btn.disabled = false;
+    $('feedback-note').textContent = 'That didn\u2019t send. Check your connection and try again.';
+    $('feedback-note').hidden = false;
+  }
+
+  function bindReview() {
+    $('review-yes').addEventListener('click', function () {
+      closeModal('review-ask');
+      track('review_answer', { enjoying: true });
+      requestStoreReview();
+    });
+    $('review-no').addEventListener('click', function () {
+      closeModal('review-ask');
+      track('review_answer', { enjoying: false });
+      openFeedback();
+    });
+    $('feedback-text').addEventListener('input', function () {
+      $('feedback-send').disabled = !this.value.trim();
+    });
+    $('feedback-send').addEventListener('click', sendFeedback);
+    $('feedback-cancel').addEventListener('click', function () { closeModal('feedback'); });
+  }
+
   /* ───────── Remove Ads (js/purchases.js) ───────── */
 
   var REMOVE_ADS_NOTE = 'Pay once, no more ads. Stays removed if you reinstall or change phone.';
@@ -1841,6 +1926,8 @@
   function onKey(e) {
     if (e.key !== 'Escape') return;
     if (!$('reminder-offer').hidden) { closeReminderOffer(); return; }
+    if (!$('review-ask').hidden) { closeModal('review-ask'); return; }
+    if (!$('feedback').hidden) { closeModal('feedback'); return; }
     if (!$('privacy').hidden) {
       if (prefs.analytics !== null) { closeModal('privacy'); openModal('settings-modal', 'settings-close'); }
       return;
@@ -1969,6 +2056,7 @@
     renderDataBuilt();
 
     bindStoreAndReminders();
+    bindReview();
     renderHome();
     startDataFeed();
     bindLinks();

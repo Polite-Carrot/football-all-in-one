@@ -11,9 +11,10 @@
  * number of Wikipedia language editions — the last is the fame measure that
  * scores Pointless and LONGSHOTS answers.
  *
- * Wikidata misses many recent transfers, so each club's Wikipedia players
- * category is checked too: missing members, and current players, get their
- * spells from the Wikipedia infobox (league apps, kept up to date by editors).
+ * Wikidata misses many recent transfers and caps, so each club's Wikipedia
+ * players category (and each country's internationals category) is checked
+ * too: missing members, and current players, get their spells from the
+ * Wikipedia infobox (league apps or caps, kept up to date by editors).
  *
  * Writes js/data/db.js (players + team memberships) and js/data/categories.js
  * (the curated question sets, chosen here so every one has a sensible size). */
@@ -21,6 +22,7 @@
 'use strict';
 const fs = require('fs');
 const path = require('path');
+const crypto = require('crypto');
 
 const ROOT = path.join(__dirname, '..');
 const CACHE = path.join(__dirname, '.cache');
@@ -209,6 +211,8 @@ async function wiki(key, params) {
 }
 
 const qid = uri => Number(uri.slice(uri.lastIndexOf('/Q') + 2));
+// First id + length alone let a changed batch reuse a stale cache file.
+const batchKey = batch => batch[0] + '-' + batch.length + '-' + crypto.createHash('sha1').update(batch.join(',')).digest('hex').slice(0, 10);
 const year = iso => (iso && /^\d{4}/.test(iso) ? Number(iso.slice(0, 4)) : 0);
 const num = v => (v === undefined || v === '' ? null : Math.round(Number(v)));
 
@@ -254,7 +258,7 @@ async function playerInfo(ids) {
   const out = [];
   for (let i = 0; i < ids.length; i += 350) {
     const batch = ids.slice(i, i + 350);
-    const rows = await sparql('info-' + batch[0] + '-' + batch.length, `SELECT ?p ?label (SAMPLE(?b) AS ?birth) (SAMPLE(?l) AS ?links)
+    const rows = await sparql('info-' + batchKey(batch), `SELECT ?p ?label (SAMPLE(?b) AS ?birth) (SAMPLE(?l) AS ?links)
       (GROUP_CONCAT(DISTINCT ?posL; separator="|") AS ?pos) (GROUP_CONCAT(DISTINCT ?natL; separator="|") AS ?nat)
       (GROUP_CONCAT(DISTINCT ?citL; separator="|") AS ?cit) WHERE {
       VALUES ?p { ${batch.map(q => 'wd:Q' + q).join(' ')} }
@@ -298,7 +302,7 @@ async function fallbackLabels(ids) {
   const rank = { mul: 0, 'en-gb': 1, 'en-ca': 2, 'en-us': 3 };
   for (let i = 0; i < ids.length; i += 350) {
     const batch = ids.slice(i, i + 350);
-    const rows = await sparql('labels-' + batch[0] + '-' + batch.length, `SELECT ?p ?label (LANG(?label) AS ?lang) WHERE {
+    const rows = await sparql('labels-' + batchKey(batch), `SELECT ?p ?label (LANG(?label) AS ?lang) WHERE {
       VALUES ?p { ${batch.map(q => 'wd:Q' + q).join(' ')} }
       ?p rdfs:label ?label FILTER(LANG(?label) IN ("mul", "en-gb", "en-ca", "en-us"))
     }`);
@@ -366,19 +370,31 @@ async function clubTitles(team) {
   return { canonical, names };
 }
 
+/* Player -> English Wikipedia title, gathered from every category read. */
+const wpName = new Map();
+
 /* English Wikipedia names these "<Club> players" or "<Club> footballers"
-   (Bayern, Atlético, Benfica, Sporting, the Istanbul clubs), so both are tried. */
+   (Bayern, Atlético, Benfica, Sporting, the Istanbul clubs), so both are tried.
+   Senior internationals are "<Country> men's international footballers", or
+   "... soccer players" for the United States and Australia. */
 async function categoryMembers(team, canonical) {
   const club = canonical.replace(/\s*\(football\)$/, '');
-  for (const [suffix, tag] of [[' players', 'wp-cat-'], [' footballers', 'wp-catf-']]) {
+  const tries = team.nt
+    ? [[team.name + " men's international footballers", 'wp-ntmf-'], [team.name + " men's international soccer players", 'wp-ntm-'],
+      [team.name + ' international footballers', 'wp-nt-'], [team.name + ' international soccer players', 'wp-nts-']]
+    : [[club + ' players', 'wp-cat-'], [club + ' footballers', 'wp-catf-']];
+  for (const [category, tag] of tries) {
     const out = new Map();
     let cont = {};
     for (let n = 0; cont; n++) {
-      const json = await wiki(tag + team.key + '-' + n, { action: 'query', generator: 'categorymembers', gcmtitle: 'Category:' + club + suffix,
+      const json = await wiki(tag + team.key + '-' + n, { action: 'query', generator: 'categorymembers', gcmtitle: 'Category:' + category,
         gcmnamespace: '0', gcmlimit: '500', prop: 'pageprops', ppprop: 'wikibase_item', ...cont });
       for (const p of (json.query && json.query.pages) || []) {
         const item = p.pageprops && p.pageprops.wikibase_item;
-        if (item) out.set(Number(item.slice(1)), p.pageid);
+        if (item) {
+          out.set(Number(item.slice(1)), p.pageid);
+          wpName.set(Number(item.slice(1)), p.title.replace(/\s*\([^)]*\)$/, ''));
+        }
       }
       cont = json.continue || null;
     }
@@ -391,7 +407,7 @@ async function articles(pageids) {
   const out = new Map();
   for (let i = 0; i < pageids.length; i += 50) {
     const batch = pageids.slice(i, i + 50);
-    const json = await wiki('wp-text-' + batch[0] + '-' + batch.length, { action: 'query', pageids: batch.join('|'), prop: 'revisions', rvprop: 'content', rvslots: 'main' });
+    const json = await wiki('wp-text-' + batchKey(batch), { action: 'query', pageids: batch.join('|'), prop: 'revisions', rvprop: 'content', rvslots: 'main' });
     for (const p of json.query.pages) if (p.revisions) out.set(p.pageid, p.revisions[0].slots.main.content);
     process.stdout.write('\r  wikipedia infoboxes ' + Math.min(i + 50, pageids.length) + '/' + pageids.length);
   }
@@ -399,8 +415,9 @@ async function articles(pageids) {
   return out;
 }
 
-/* Senior club rows of {{Infobox football biography}}: link target, league apps, goals, years. */
-function infobox(text) {
+/* Senior club rows of {{Infobox football biography}} (or its national-team
+   rows): link target, league apps or caps, goals, years. */
+function infobox(text, national) {
   text = text.replace(/<!--[\s\S]*?-->/g, '').replace(/<ref[^>]*\/>/g, '').replace(/<ref[\s\S]*?<\/ref>/g, '');
   const m = /\{\{\s*Infobox[ _]+football[ _]+biography/i.exec(text);
   if (!m) return [];
@@ -424,21 +441,25 @@ function infobox(text) {
   const f = {};
   for (const p of parts) {
     const e = p.indexOf('=');
-    if (e > 0) f[p.slice(0, e).trim().toLowerCase()] = p.slice(e + 1).trim();
+    // Editors write both national_team1 and nationalteam1.
+    if (e > 0) f[p.slice(0, e).trim().toLowerCase().replace(/[_\s]+/g, '')] = p.slice(e + 1).trim();
   }
   const count = v => {
     const n = /\d+/.exec((v || '').replace(/\{\{0+\}\}/g, ''));
     return n ? Number(n[0]) : null;
   };
+  const [teamF, appsF, goalsF, yearsF] = national
+    ? ['nationalteam', 'nationalcaps', 'nationalgoals', 'nationalyears']
+    : ['clubs', 'caps', 'goals', 'years'];
   const out = [];
   for (let n = 1; n <= 60; n++) {
-    const club = f['clubs' + n];
+    const club = f[teamF + n];
     if (club === undefined) continue;
     const link = /\[\[([^\]|#]+)/.exec(club);
-    const years = f['years' + n] || '';
+    const years = f[yearsF + n] || '';
     const y = /(\d{4})(?:\s*[\u2013\u2014-]\s*(\d{4}))?/.exec(years);
     out.push({
-      target: link ? pageTitle(link[1]) : '', apps: count(f['caps' + n]), goals: count(f['goals' + n]),
+      target: link ? pageTitle(link[1]) : '', apps: count(f[appsF + n]), goals: count(f[goalsF + n]),
       start: y ? Number(y[1]) : 0, end: y ? (y[2] ? Number(y[2]) : /[\u2013\u2014-]\s*$/.test(years) ? 0 : Number(y[1])) : 0
     });
   }
@@ -618,38 +639,65 @@ function fold(rows) {
   return { apps: appsKnown ? apps : null, goals: goalsKnown ? goals : null, ended, fresh, allZero, first, last };
 }
 
-/* Fills Wikidata's gaps for every club from its Wikipedia players category:
-   members Wikidata lacks, and (on 501 clubs) spells with no usable numbers or
-   still running, are replaced by the infobox rows. Returns the players added. */
+/* Fills Wikidata's gaps for every team from its Wikipedia category: members
+   Wikidata lacks, and (on 501 teams) spells with no usable numbers or still
+   running, are replaced by the infobox rows. Returns the players added. */
 async function supplement(teams, rowsBy) {
   const wanted = [];
-  for (const t of teams.filter(x => !x.nt && !x.empty)) {
+  const byTitle = new Map();
+  for (const t of teams.filter(x => !x.empty)) {
     const { canonical, names } = await clubTitles(t);
+    for (const n of names) byTitle.set(n, t);
     const cat = await categoryMembers(t, canonical);
     let need = 0;
     for (const [q, pageid] of cat) {
       const rows = rowsBy.get(q) && rowsBy.get(q).get(t.key);
       const s = rows && fold(rows);
-      if (!rows || (BOARD_TEAMS.has(t.key) && (s.apps === null || !s.ended))) { wanted.push({ q, pageid, t, names }); need++; }
+      // Wikidata often logs a new signing with 0 apps and never updates it.
+      if (!rows || s.allZero || (BOARD_TEAMS.has(t.key) && (s.apps === null || !s.ended))) { wanted.push({ q, pageid, t, names }); need++; }
     }
+    if (!cat.size && t.nt) throw new Error('No Wikipedia internationals category for ' + t.name + '; caps would be missing');
     if (!cat.size) console.warn('  ! no Wikipedia category for ' + canonical);
     else process.stdout.write('\r  ' + t.key + ': ' + cat.size + ' in category, ' + need + ' to read         ');
   }
   process.stdout.write('\n');
   const text = await articles([...new Set(wanted.map(w => w.pageid))].sort((a, b) => a - b));
   const added = new Set();
+  const toRows = (key, spells) => spells.map((s, n) => ({
+    st: 'wp-' + key + '-' + n, wp: true,
+    apps: s.apps === null ? undefined : String(s.apps), goals: s.goals === null ? undefined : String(s.goals),
+    start: s.start ? s.start + '-01-01' : undefined, end: s.end ? s.end + '-12-31' : undefined
+  }));
   let filled = 0;
   for (const w of wanted) {
     const src = text.get(w.pageid);
-    const spells = src ? infobox(src).filter(s => w.names.has(s.target)) : [];
+    const spells = src ? infobox(src, w.t.nt).filter(s => w.names.has(s.target)) : [];
     if (!spells.length) continue;
     if (!rowsBy.has(w.q)) { rowsBy.set(w.q, new Map()); added.add(w.q); }
-    rowsBy.get(w.q).set(w.t.key, spells.map((s, n) => ({
-      st: 'wp-' + w.t.key + '-' + n, wp: true,
-      apps: s.apps === null ? undefined : String(s.apps), goals: s.goals === null ? undefined : String(s.goals),
-      start: s.start ? s.start + '-01-01' : undefined, end: s.end ? s.end + '-12-31' : undefined
-    })));
+    rowsBy.get(w.q).set(w.t.key, toRows(w.t.key, spells));
     filled++;
+  }
+  /* A page read for one team often lists others Wikidata lacks (Luke Freeman's QPR spell). */
+  const qOf = new Map(wanted.map(w => [w.pageid, w.q]));
+  for (const [pageid, q] of qOf) {
+    const src = text.get(pageid);
+    if (!src) continue;
+    const found = new Map();
+    for (const national of [false, true]) {
+      for (const s of infobox(src, national)) {
+        const t = byTitle.get(s.target);
+        if (!t || t.nt !== national) continue;
+        if (!found.has(t.key)) found.set(t.key, []);
+        found.get(t.key).push(s);
+      }
+    }
+    for (const [key, spells] of found) {
+      const have = rowsBy.get(q) && rowsBy.get(q).get(key);
+      if (have && !fold(have).allZero) continue;
+      if (!rowsBy.has(q)) { rowsBy.set(q, new Map()); added.add(q); }
+      rowsBy.get(q).set(key, toRows(key, spells));
+      filled++;
+    }
   }
   console.log('  ' + filled + ' club spells filled from Wikipedia, ' + added.size + ' players new to the data');
   return [...added].sort((a, b) => a - b);
@@ -716,7 +764,8 @@ async function main() {
     const keep = last >= 1965 || (!last && (birth >= 1945 || fame >= 8)) || fame >= 20;
     if (!keep) continue;
     const nat = (i.nat || i.cit || '').split('|').filter(Boolean)[0] || '';
-    const label = i.label.trim();
+    // Wikidata labels can be typos ("Issa Dioo") or legal names; the article title is what fans type.
+    const label = (wpName.get(q) || i.label).trim();
     players.push({ q, name: LABEL_FIX[label] || label, birth, fame, nat, pos: classify(i.pos || ''), spellsAt });
   }
   /* Famous first: the search lists the likeliest player first among equal matches. */
@@ -816,6 +865,16 @@ async function main() {
     managers: managers.map(([n, f]) => n + '~' + f).join('|'),
     nations: nations.map(([n, f]) => n + '~' + f).join('|')
   };
+  /* A source outage or renamed category must not silently drop right answers from the weekly update. */
+  const previousFile = path.join(ROOT, 'js/data/db.js');
+  if (fs.existsSync(previousFile) && !process.argv.includes('--allow-shrink')) {
+    const prev = {};
+    new Function('window', fs.readFileSync(previousFile, 'utf8'))(prev);
+    const before = new Map(prev.FA_DB.teams.map(t => [t.k, t.m ? t.m.split(',').length : 0]));
+    const shrunk = teamOut.filter(t => before.get(t.k) >= 50 && t.members.length < before.get(t.k) * 0.9)
+      .map(t => t.k + ' ' + before.get(t.k) + ' -> ' + t.members.length);
+    if (shrunk.length) throw new Error('Teams lost over 10% of their players (rerun with --allow-shrink if intended):\n  ' + shrunk.join('\n  '));
+  }
   const header = '/* GENERATED by tools/build-data.js from Wikidata (CC0) — do not edit by hand. */\n';
   fs.mkdirSync(path.join(ROOT, 'js/data'), { recursive: true });
   fs.writeFileSync(path.join(ROOT, 'js/data/db.js'), header + 'window.FA_DB=' + JSON.stringify(db) + ';\n');
