@@ -24,14 +24,17 @@ service cloud.firestore {
       allow update, delete: if false;
     }
     // Private player feedback (js/feedback.js): write-only from the app.
+    // 'dailies' is the field name in builds before 1.1; newer builds send 'played'.
     match /feedback/{id} {
       allow create: if id.matches('^[a-z0-9]{20}$')
-        && request.resource.data.keys().hasOnly(['message', 'platform', 'played', 'created'])
+        && (request.resource.data.keys().hasOnly(['message', 'platform', 'played', 'created'])
+          || request.resource.data.keys().hasOnly(['message', 'platform', 'dailies', 'created']))
         && request.resource.data.message is string
         && request.resource.data.message.size() > 0
         && request.resource.data.message.size() <= 1000
         && request.resource.data.platform in ['ios', 'android', 'web']
-        && request.resource.data.played is int
+        && (('played' in request.resource.data && request.resource.data.played is int)
+          || ('dailies' in request.resource.data && request.resource.data.dailies is int))
         && request.resource.data.created == request.time;
       allow read, update, delete: if false;
     }
