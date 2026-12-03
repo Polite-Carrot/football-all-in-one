@@ -1709,11 +1709,18 @@
      lives in prefs, so "Reset progress" does not ask again. */
   function maybeAskReview() {
     if (prefs.reviewAsked || !nativePlatform() || state.playing || state.vs) return;
-    if (!window.Feedback || !window.Feedback.configured()) return;
+    var android = nativePlatform() === 'android';
+    if (!android && (!window.Feedback || !window.Feedback.configured())) return;
     if (dailiesCompleted() < REVIEW_AFTER_DAILIES) return;
     if (document.querySelector('.overlay:not([hidden])') || !$('result').hidden) return;
     prefs.reviewAsked = true;
     savePrefs();
+    /* Google Play forbids asking anything before its review card. */
+    if (android) {
+      requestStoreReview();
+      track('review_request', { dailies: dailiesCompleted() });
+      return;
+    }
     openModal('review-ask', 'review-yes');
     track('review_ask', { dailies: dailiesCompleted() });
   }
@@ -1753,6 +1760,11 @@
   }
 
   function bindReview() {
+    $('settings-feedback-row').hidden = nativePlatform() !== 'android' || !window.Feedback || !window.Feedback.configured();
+    $('settings-feedback').addEventListener('click', function () {
+      closeModal('settings-modal');
+      openFeedback();
+    });
     $('review-yes').addEventListener('click', function () {
       closeModal('review-ask');
       track('review_answer', { enjoying: true });
