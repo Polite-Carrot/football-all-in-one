@@ -34,7 +34,6 @@ const SCREENSHOT_SLOTS = [
 ];
 const fonts = fs.readFileSync(path.join(ROOT, 'fonts.css'), 'utf8');
 const icon = pathToFileURL(path.join(ROOT, 'assets/app-icon.svg')).href;
-const emblem = pathToFileURL(path.join(ROOT, 'resources/icon-foreground.svg')).href;
 const exportsMade = [];
 
 function html(body, css) {
@@ -81,14 +80,26 @@ function screenshotLayout(scene, source, kind, width, height, preview) {
 }
 
 function artwork(width, height) {
-  const short = width / height > 2;
-  return html('<main><div class="pitch"><div class="half"></div><div class="centre"></div><div class="box left"></div><div class="box right"></div></div><img class="emblem" src="' + emblem + '"></main>', `
-    main{position:relative;width:${width}px;height:${height}px;overflow:hidden;background:repeating-linear-gradient(90deg,#c8f03c 0 ${width / 12}px,#c1ea35 ${width / 12}px ${width / 6}px)}
-    .pitch{position:absolute;left:${-width * .07}px;top:${-height * .14}px;width:${width * 1.14}px;height:${height * 1.28}px;border:${height * .005}px solid #a1cc1b;transform:rotate(-12deg)}
-    .half{position:absolute;left:50%;height:100%;border-left:${height * .005}px solid #a1cc1b}
-    .centre{position:absolute;left:50%;top:50%;width:${height * .7}px;height:${height * .7}px;border:${height * .005}px solid #a1cc1b;border-radius:50%;transform:translate(-50%,-50%)}
-    .box{position:absolute;top:22%;height:56%;width:17%;border:${height * .005}px solid #a1cc1b}.box::after{content:"";position:absolute;top:25%;height:50%;width:45%;border:${height * .005}px solid #a1cc1b}.left{left:0;border-left:0}.left::after{left:0;border-left:0}.right{right:0;border-right:0}.right::after{right:0;border-right:0}
-    .emblem{position:absolute;width:${height * 1.48}px;height:${height * 1.48}px;left:${width * (short ? .58 : .56)}px;top:50%;transform:translate(-50%,-50%)}
+  const header = width / height > 1.6;
+  const scale = width / 1000;
+  const games = [
+    ['tenable', 'Football Tenable', 'Name the top ten.', '<g fill="none" stroke="currentColor" stroke-width="2"><rect x="30" y="8" width="120" height="18" rx="4"/><rect x="30" y="31" width="120" height="18" rx="4"/><rect x="30" y="54" width="120" height="18" rx="4"/></g><g font-size="15"><text x="52" y="22">01</text><text x="52" y="45">02</text><text x="52" y="68">03</text></g><path d="M75 17h60M75 40h42M75 63h51" stroke="currentColor" stroke-width="4"/>'],
+    ['501', '501', 'Count down to zero.', '<text x="65" y="58" font-size="64">501</text><path d="M114 40h32m-10-10 10 10-10 10" fill="none" stroke="currentColor" stroke-width="4"/><text x="163" y="54" font-size="40">0</text>'],
+    ['pointless', 'Pointless', 'Find the rarest name.', '<g fill="currentColor"><rect x="26" y="13" width="21" height="54"/><rect x="53" y="30" width="21" height="37"/><rect x="80" y="48" width="21" height="19"/></g><text x="135" y="63" font-size="62">0</text>'],
+    ['tension', 'Tension', 'Beat the clock.', '<g stroke="currentColor" stroke-width="3" fill="none"><circle cx="90" cy="42" r="30"/><path d="M84 6h12m-6 0v6m22 8 6-6"/></g><text x="90" y="53" font-size="35">60s</text>'],
+    ['longshots', 'LONGSHOTS', 'Score from distance.', '<path d="M22 66Q85 63 144 18" fill="none" stroke="currentColor" stroke-width="3" stroke-dasharray="5 5"/><path d="M128 25V9h36v16" fill="none" stroke="#eff9ed" stroke-width="3"/><circle cx="144" cy="18" r="5" fill="white"/><text x="48" y="38" font-size="32">70m</text>'],
+    ['backyourself', 'Back Yourself', 'Bank it or risk it.', '<path d="M23 66h42V48h43V30h46V12" fill="none" stroke="currentColor" stroke-width="4"/><g font-size="22"><text x="44" y="57">1</text><text x="87" y="39">2</text><text x="131" y="21">3</text></g>'],
+    ['thirtyeight', '38-0', 'Draft your unbeaten XI.', '<g fill="none" stroke="#5d926f" stroke-width="1.5"><rect x="18" y="5" width="144" height="70"/><path d="M90 5v70"/><circle cx="90" cy="40" r="12"/></g><g fill="currentColor">' + [[32,40],[58,14],[58,31],[58,50],[58,66],[91,18],[91,40],[91,62],[134,17],[134,40],[134,63]].map(([left,top]) => `<circle cx="${left}" cy="${top}" r="4.8"/>`).join('') + '</g>']
+  ];
+  const lineup = games.map(([id, name, rule, illustration], index) => {
+    const scene = SCENES.find(candidate => candidate.id === id);
+    return `<article style="--accent:${scene.color}"><figure><small>0${index + 1}</small><svg viewBox="0 0 180 80">${illustration}</svg></figure><h2>${name}</h2><p>${rule}</p></article>`;
+  }).join('');
+  return html(`<main><header><div class="brand"><img src="${icon}">Football<br>All-in-One</div><h1>Seven football <em>games.</em></h1></header>
+    <section>${lineup}</section><footer>Seven new challenges every day. <strong>Play solo or take on a friend.</strong></footer></main>`, `
+    body{color:#102a1b}main{width:1000px;height:${height / scale}px;display:flex;flex-direction:column;transform:scale(${scale});transform-origin:top left;background:${header ? '#f6f5e9' : '#c8f03c'}}
+    header,footer{display:flex;align-items:center;justify-content:space-between;padding:0 34px}header{height:${header ? 94 : 112}px}.brand{display:flex;align-items:center;gap:10px;font:700 24px/.91 'Barlow Condensed'}.brand img{width:47px;border-radius:6px}h1,h2,p,figure{margin:0}h1{font:800 61px/1 'Barlow Condensed'}em{color:#18713e;font-style:normal}
+    section{min-height:0;flex:1;display:grid;grid-template-columns:repeat(12,minmax(0,1fr));grid-template-rows:repeat(2,minmax(0,1fr));gap:20px;padding:22px 34px;background:repeating-linear-gradient(90deg,#092719 0 60px,#0b2b1c 60px 120px);color:white}article{grid-column:span 3;display:grid;grid-template-rows:minmax(0,1fr) auto auto;min-height:0}article:nth-child(n+5){grid-column:span 4}figure{position:relative;display:grid;place-items:center;margin-bottom:5px;border-radius:8px;color:var(--accent);border:1px solid #41604d;background:linear-gradient(115deg,color-mix(in srgb,var(--accent) 15%,#091e13),#0a1c12)}small{position:absolute;top:7px;left:9px;color:#bfcec3;font:700 13px/1 Barlow}svg{width:74%;height:88%;max-height:115px}svg text{font-family:'Barlow Condensed';font-weight:800;fill:#fff;text-anchor:middle}h2{font:800 30px/1.06 'Barlow Condensed'}p{font:500 18px/1.24 Barlow;color:#d4e4d7}footer{height:${header ? 46 : 54}px;font:600 20px/1 Barlow}footer strong{font-weight:600}
   `);
 }
 
@@ -127,6 +138,10 @@ async function render(page, content, output, width, height, temporary) {
       if (element.scrollWidth > element.clientWidth + 1) problems.push('Text overflow: ' + element.textContent);
     });
     const device = document.querySelector('.device');
+    for (const element of document.querySelectorAll('article figure,article h2,article p,main:has(article) footer')) {
+      const bounds = element.getBoundingClientRect();
+      if (bounds.height < 1 || bounds.bottom > innerHeight + 1 || bounds.right > innerWidth + 1) problems.push('Artwork detail clipped: ' + element.textContent);
+    }
     if (device && device.getBoundingClientRect().bottom > innerHeight - 8) problems.push('Device exceeds canvas');
     return problems;
   });

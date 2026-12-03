@@ -210,7 +210,7 @@
     var text = UI.el('div', 'daily__text', daily);
     UI.el('span', 'kicker', text, 'Daily #' + Daily.number(now) + ' \u00b7 ' + now.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }));
     UI.el('b', null, text, entry ? 'Today\u2019s done' : 'Today\u2019s challenge');
-    UI.el('span', null, text, entry ? 'Back tomorrow for a new one.' : 'Same for everyone, one go. It counts once you answer.');
+    UI.el('span', null, text, entry ? 'Back tomorrow for a new one, or play a random round in Free play.' : 'Same for everyone, one go. It counts once you answer.');
     if (entry) {
       UI.el('span', 'daily__score', daily, entry.d);
     } else {
@@ -219,7 +219,7 @@
       play.addEventListener('click', function () { startRound(game.id, 'daily'); });
     }
 
-    var practice = UI.el('button', 'btn btn--ghost btn--wide', root, 'Practice round');
+    var practice = UI.el('button', 'btn btn--ghost btn--wide', root, 'Free play \u00b7 random round');
     practice.type = 'button';
     practice.addEventListener('click', function () { startRound(game.id, 'practice'); });
 
@@ -264,7 +264,7 @@
     $('game-title').textContent = game.name;
     $('game-mode').textContent = vs
       ? vs.names[vsPlayer()] + (vs.games.length > 1 ? ' \u00b7 Round ' + (vs.round + 1) + '/' + vs.games.length : '')
-      : mode === 'daily' ? 'Daily #' + Daily.number(now) : 'Practice';
+      : mode === 'daily' ? 'Daily #' + Daily.number(now) : 'Free play';
     $('game-meta').textContent = '';
     var root = $('game-root');
     UI.clear(root);
@@ -369,7 +369,7 @@
       ? 'You haven\u2019t answered yet, so today\u2019s challenge stays open for later.'
       : daily
         ? 'Today\u2019s challenge is one go. If you leave now, it ends here and counts as played.'
-        : 'This practice round will be thrown away.';
+        : 'This free play round will be thrown away.';
     $('quit-go').textContent = daily && state.moved ? 'End it here' : 'Leave';
     openModal('quit', 'quit-stay');
   }
@@ -393,14 +393,14 @@
     var game = r.game, res = r.result;
     var box = $('result');
     box.style.setProperty('--g', game.color);
-    $('result-kicker').textContent = game.name + (r.mode === 'daily' ? ' \u00b7 Daily #' + Daily.number(today()) : ' \u00b7 Practice');
+    $('result-kicker').textContent = game.name + (r.mode === 'daily' ? ' \u00b7 Daily #' + Daily.number(today()) : ' \u00b7 Free play');
     $('result-headline').textContent = res.headline || 'Full time';
     $('result-score').textContent = res.display;
     $('result-sub').textContent = res.sub || '';
     var detail = $('result-detail');
     UI.clear(detail);
     if (res.detail) res.detail(detail);
-    $('result-again').textContent = r.mode === 'daily' ? 'Practice' : 'Play again';
+    $('result-again').textContent = r.mode === 'daily' ? 'Free play' : 'Play again';
     box.hidden = false;
     var sheet = box.querySelector('.sheet');
     sheet.scrollTop = 0;
@@ -448,8 +448,7 @@
   };
   var vsSetup = loadVsSetup();
 
-  /* 38-0 is a draft, not a quiz: there is nothing for a head-to-head to compare fairly. */
-  function vsGames() { return Games.list.filter(function (g) { return g.id !== 'thirtyeight'; }); }
+  function vsGames() { return Games.list; }
 
   function loadVsSetup() {
     var setup = { names: ['', ''], game: 'mix', rounds: 3, where: 'local', me: '' };
@@ -593,7 +592,9 @@
       segs.forEach(function (s) { s.el.setAttribute('aria-pressed', s.n === vsSetup.rounds ? 'true' : 'false'); });
       note.textContent = vsSetup.game === 'mix'
         ? (vsSetup.rounds > 1 ? 'A different game every round.' : 'A random game.')
-        : 'Fresh questions every round.';
+        : vsSetup.game === 'thirtyeight'
+          ? 'Same spins and fixtures for both. League points and position decide it.'
+          : 'Fresh questions every round.';
     }
     sync();
     $('lobby-scroll').scrollTop = 0;
@@ -985,7 +986,8 @@
      rounds of different games add up like for like:
      Tenable 10/10, Tension every safe answer, Back Yourself every ladder topped,
      Pointless five pointless answers, LONGSHOTS seven 88m shots, 501 a
-     three-name checkout (a 15-name checkout is 20; no checkout scores under that). */
+     three-name checkout (a 15-name checkout is 20; no checkout scores under that),
+     38-0 a 114-point title (75 for points, 25 for league position). */
   function roundPoints(game, r) {
     var v = vsValue(game, r);
     if (!isFinite(v)) return 0;
@@ -994,6 +996,7 @@
       case 'tenable': return clampPoints(v * 10);
       case '501': return v > 0 ? clampPoints(300 / Math.max(3, 1000 - v)) : clampPoints((501 + v) / 501 * 19);
       case 'pointless': return clampPoints(100 + v / 5);
+      case 'thirtyeight': return clampPoints(v);
       case 'longshots': return clampPoints(v / 616 * 100);
       case 'tension':
       case 'backyourself': return frac ? clampPoints(Number(frac[1]) / Number(frac[2]) * 100) : 0;

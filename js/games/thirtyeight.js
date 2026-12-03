@@ -167,6 +167,11 @@
     try { g.Store.write(SETUP_KEY, JSON.stringify(setup)); } catch (e) { /* not kept */ }
   }
 
+  /* Out of 100: 75 for league points (114 is 38-0), 25 for position (1st to 20th). */
+  function versusScore(points, position) {
+    return Math.round((points / 114 * 75 + (20 - position) / 19 * 25) * 10) / 10;
+  }
+
   Games.register({
     id: 'thirtyeight',
     name: '38-0',
@@ -179,18 +184,23 @@
       'Spin to land on a real Premier League club and season from that era.',
       'Take one player from that squad into an open slot. Out of position costs rating.',
       'Eleven spins, eleven players. Easy gives you two re-spins, medium one, hard none.',
-      'Then play all 38 games. Can your XI win them all?'
+      'Then play all 38 games. Can your XI win them all?',
+      'In Versus, everyone gets the same spins and fixtures. Scored out of 100: 75 for league points, 25 for league position.'
     ],
     better: 'high',
     simulate: simulate,
     seasonsFor: inEra,
+    versusScore: versusScore,
 
     start: function (ctx) {
       var order = [];
       var pool = [];
       var spinIndex = 0;
       var current = null;
+      var versus = ctx.mode === 'versus';
       var setup = loadSetup();
+      /* Versus: one ruleset for everyone, so the same spins land on the same squads. */
+      if (versus) { setup.level = 'medium'; setup.rate = 'season'; setup.from = FIRST; setup.to = LAST; }
       var respins = LEVELS[setup.level];
       var SLOTS = FORMATIONS[setup.formation];
       var xi = [];
@@ -225,11 +235,15 @@
       hardBtn.setAttribute('aria-label', 'Show ratings');
       hardBtn.addEventListener('click', function () { setup.hard = !setup.hard; g.Sfx.play('tap'); syncSetup(); });
 
+      var choices = UI.el('div', null, setupEl);
+      choices.hidden = versus;
+      if (versus) UI.el('p', 'vs-note t38__note', setupEl, 'Versus rules: one re-spin, season ratings, all eras.');
+
       function segment(label, options, key) {
-        UI.el('span', 'kicker', setupEl, label);
-        var seg = UI.el('div', 'vs-seg t38__seg', setupEl);
+        UI.el('span', 'kicker', choices, label);
+        var seg = UI.el('div', 'vs-seg t38__seg', choices);
         seg.style.gridTemplateColumns = 'repeat(' + options.length + ', 1fr)';
-        var note = UI.el('p', 'vs-note t38__note', setupEl, '');
+        var note = UI.el('p', 'vs-note t38__note', choices, '');
         var btns = options.map(function (o) {
           var b = UI.el('button', 'vs-seg__btn', seg, o[1]);
           b.type = 'button';
@@ -249,8 +263,8 @@
         ['season', 'Season', 'How good he was that season: young players are still raw, veterans fading.'],
         ['prime', 'Prime', 'Every player at his career best, whichever season you land on.']], 'rate');
 
-      UI.el('span', 'kicker', setupEl, 'Era');
-      var era = UI.el('div', 't38__era', setupEl);
+      UI.el('span', 'kicker', choices, 'Era');
+      var era = UI.el('div', 't38__era', choices);
       var eraLabel = UI.el('b', 't38__era-label', era, '');
       var eraTrack = UI.el('div', 't38__era-track', era);
       var eraFill = UI.el('span', 't38__era-fill', eraTrack);
@@ -269,7 +283,7 @@
         });
         return input;
       });
-      var eraNote = UI.el('p', 'vs-note t38__note', setupEl, '');
+      var eraNote = UI.el('p', 'vs-note t38__note', choices, '');
 
       function syncEra() {
         eraInputs[0].value = String(setup.from);
@@ -347,7 +361,7 @@
         if (!pool.length) return;
         order = Daily.shuffle(pool.map(function (s, i) { return i; }), ctx.rand);
         respins = LEVELS[setup.level];
-        saveSetup(setup);
+        if (!versus) saveSetup(setup);
         panel.removeChild(setupEl);
         reel.hidden = false;
         actions.hidden = false;
@@ -515,6 +529,8 @@
         var mode = modeText();
         ctx.finish({
           score: y.p,
+          vs: versusScore(y.p, sim.position),
+          vsDisplay: y.p + ' pts \u00b7 ' + ordinal(sim.position),
           display: y.w + '-' + y.d + '-' + y.l,
           headline: headline,
           sub: y.p + ' pts \u00b7 ' + y.gf + ' scored, ' + y.ga + ' conceded \u00b7 XI rated ' + r.toFixed(1) + ' \u00b7 ' + mode,
@@ -546,7 +562,7 @@
         quit: function () {
           if (over) return;
           over = true;
-          ctx.finish({ score: 0, display: 'Abandoned', headline: 'Season abandoned', sub: filled() + ' of 11 signed', perfect: false,
+          ctx.finish({ score: 0, vs: 0, display: 'Abandoned', headline: 'Season abandoned', sub: filled() + ' of 11 signed', perfect: false,
             share: 'Season abandoned after ' + filled() + ' signings', track: { abandoned: true } });
         },
         stop: function () { over = true; }

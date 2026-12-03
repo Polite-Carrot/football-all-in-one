@@ -45,3 +45,17 @@ test('the hand-rated classics stand in for their own club-season', () => {
   assert.equal(arsenal.length, 1);
   assert.ok(arsenal[0].p.some(p => p[0] === 'Thierry Henry' && p[1] === 'ST'));
 });
+
+test('versus scores league points and position out of 100', () => {
+  assert.equal(T38.versusScore(114, 1), 100);
+  assert.equal(T38.versusScore(0, 20), 0);
+  assert.ok(T38.versusScore(80, 1) > T38.versusScore(80, 2), 'a higher finish breaks a points tie');
+  assert.ok(T38.versusScore(81, 2) > T38.versusScore(80, 2), 'more points wins at the same position');
+});
+
+test('the same versus seed plays the same season for the same XI', () => {
+  const a = T38.simulate(82, ctx.Daily.rng('match:0'));
+  const b = T38.simulate(82, ctx.Daily.rng('match:0'));
+  assert.deepEqual(a.mine, b.mine);
+  assert.equal(a.position, b.position);
+});

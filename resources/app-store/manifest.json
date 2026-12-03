@@ -604,20 +604,6 @@
       "bytes": 211399
     },
     {
-      "file": "header-5244x2950.png",
-      "width": 5244,
-      "height": 2950,
-      "mode": "RGB",
-      "bytes": 255899
-    },
-    {
-      "file": "search-results-3840x2560.png",
-      "width": 3840,
-      "height": 2560,
-      "mode": "RGB",
-      "bytes": 201955
-    },
-    {
       "file": "uploads/iphone-6.3/01-seven-games.png",
       "width": 1206,
       "height": 2622,
@@ -761,6 +747,20 @@
       },
       "mode": "RGB",
       "bytes": 339606
+    },
+    {
+      "file": "header-5244x2950.png",
+      "width": 5244,
+      "height": 2950,
+      "mode": "RGB",
+      "bytes": 1219203
+    },
+    {
+      "file": "search-results-3840x2560.png",
+      "width": 3840,
+      "height": 2560,
+      "mode": "RGB",
+      "bytes": 1317782
     }
   ]
 }
