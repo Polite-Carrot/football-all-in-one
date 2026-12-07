@@ -81,7 +81,8 @@ function screenshotLayout(scene, source, kind, width, height, preview) {
 
 function artwork(width, height) {
   const header = width / height > 1.6;
-  const scale = width / 1000;
+  /* The header is shown small on the App Store, so it is laid out on a narrower canvas and scaled up further. */
+  const scale = width / (header ? 640 : 1000);
   const games = [
     ['tenable', 'Football Tenable', 'Name the top ten.', '<g fill="none" stroke="currentColor" stroke-width="2"><rect x="30" y="8" width="120" height="18" rx="4"/><rect x="30" y="31" width="120" height="18" rx="4"/><rect x="30" y="54" width="120" height="18" rx="4"/></g><g font-size="15"><text x="52" y="22">01</text><text x="52" y="45">02</text><text x="52" y="68">03</text></g><path d="M75 17h60M75 40h42M75 63h51" stroke="currentColor" stroke-width="4"/>'],
     ['501', '501', 'Count down to zero.', '<text x="65" y="58" font-size="64">501</text><path d="M114 40h32m-10-10 10 10-10 10" fill="none" stroke="currentColor" stroke-width="4"/><text x="163" y="54" font-size="40">0</text>'],
@@ -93,13 +94,15 @@ function artwork(width, height) {
   ];
   const lineup = games.map(([id, name, rule, illustration], index) => {
     const scene = SCENES.find(candidate => candidate.id === id);
-    return `<article style="--accent:${scene.color}"><figure><small>0${index + 1}</small><svg viewBox="0 0 180 80">${illustration}</svg></figure><h2>${name}</h2><p>${rule}</p></article>`;
+    return `<article style="--accent:${scene.color}"><figure><small>0${index + 1}</small><svg viewBox="0 0 180 80">${illustration}</svg></figure><h2>${header && id === 'tenable' ? 'Tenable' : name}</h2>${header ? '' : `<p>${rule}</p>`}</article>`;
   }).join('');
-  return html(`<main><header><div class="brand"><img src="${icon}">Football<br>All-in-One</div><h1>Seven football <em>games.</em></h1></header>
-    <section>${lineup}</section><footer>Seven new challenges every day. <strong>Play solo or take on a friend.</strong></footer></main>`, `
-    body{color:#102a1b}main{width:1000px;height:${height / scale}px;display:flex;flex-direction:column;transform:scale(${scale});transform-origin:top left;background:${header ? '#f6f5e9' : '#c8f03c'}}
+  return html(`<main class="${header ? 'wide' : ''}"><header><div class="brand"><img src="${icon}">Football<br>All-in-One</div><h1>Seven football <em>games.</em></h1></header>
+    <section>${lineup}</section>${header ? '' : '<footer>Seven new challenges every day. <strong>Play solo or take on a friend.</strong></footer>'}</main>`, `
+    body{color:#102a1b}main{width:${width / scale}px;height:${height / scale}px;display:flex;flex-direction:column;transform:scale(${scale});transform-origin:top left;background:${header ? '#f6f5e9' : '#c8f03c'}}
     header,footer{display:flex;align-items:center;justify-content:space-between;padding:0 34px}header{height:${header ? 94 : 112}px}.brand{display:flex;align-items:center;gap:10px;font:700 24px/.91 'Barlow Condensed'}.brand img{width:47px;border-radius:6px}h1,h2,p,figure{margin:0}h1{font:800 61px/1 'Barlow Condensed'}em{color:#18713e;font-style:normal}
     section{min-height:0;flex:1;display:grid;grid-template-columns:repeat(12,minmax(0,1fr));grid-template-rows:repeat(2,minmax(0,1fr));gap:20px;padding:22px 34px;background:repeating-linear-gradient(90deg,#092719 0 60px,#0b2b1c 60px 120px);color:white}article{grid-column:span 3;display:grid;grid-template-rows:minmax(0,1fr) auto auto;min-height:0}article:nth-child(n+5){grid-column:span 4}figure{position:relative;display:grid;place-items:center;margin-bottom:5px;border-radius:8px;color:var(--accent);border:1px solid #41604d;background:linear-gradient(115deg,color-mix(in srgb,var(--accent) 15%,#091e13),#0a1c12)}small{position:absolute;top:7px;left:9px;color:#bfcec3;font:700 13px/1 Barlow}svg{width:74%;height:88%;max-height:115px}svg text{font-family:'Barlow Condensed';font-weight:800;fill:#fff;text-anchor:middle}h2{font:800 30px/1.06 'Barlow Condensed'}p{font:500 18px/1.24 Barlow;color:#d4e4d7}footer{height:${header ? 46 : 54}px;font:600 20px/1 Barlow}footer strong{font-weight:600}
+    .wide header{height:72px;padding:0 20px}.wide .brand{font-size:19px;gap:8px}.wide .brand img{width:38px}.wide h1{font-size:50px}
+    .wide section{gap:12px;padding:14px 20px 16px}.wide small{display:none}.wide figure{margin-bottom:4px}.wide svg{width:84%;height:92%;max-height:none}.wide h2{font-size:26px;line-height:1.08;white-space:nowrap}
   `);
 }
 

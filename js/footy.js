@@ -107,12 +107,93 @@
 
   function setText(s) {
     switch (s.t) {
-      case 'both': return 'Played for both ' + teamName(s.a) + ' and ' + teamName(s.b);
+      case 'both': return RIVAL_TEXT[s.a + ':' + s.b] || RIVAL_TEXT[s.b + ':' + s.a] || 'Played for both ' + teamName(s.a) + ' and ' + teamName(s.b);
       case 'nt': return (NATION_WORD[s.b] || teamName(s.b)) + ' internationals who played for ' + teamName(s.a);
+      case 'nat': return NAT_BY_CODE[s.b][0] + ' players who played for ' + teamName(s.a);
       case 'gk': return 'Goalkeepers who played for ' + teamName(s.a);
       case 'club': return 'Played for ' + teamName(s.a);
       default: return '';
     }
+  }
+
+  /* Nationality questions. British and Irish players are often recorded only
+     as "United Kingdom", so those nations are asked by caps (nt) instead.
+     A player counts if recorded as that nation or capped by it. */
+  var NATS = [
+    ['French', 'fra', ['France'], 'fra'], ['Spanish', 'esp', ['Spain'], 'esp'], ['Italian', 'ita', ['Italy', 'Kingdom of Italy'], 'ita'],
+    ['German', 'ger', ['Germany', 'West Germany'], 'ger'], ['Brazilian', 'bra', ['Brazil'], 'bra'], ['Argentine', 'arg', ['Argentina'], 'arg'],
+    ['Portuguese', 'por', ['Portugal'], 'por'], ['Dutch', 'ned', ['Netherlands', 'Kingdom of the Netherlands'], 'ned'],
+    ['Belgian', 'bel', ['Belgium'], 'bel'], ['Norwegian', 'nor', ['Norway'], 'nor'], ['Danish', 'den', ['Denmark', 'Kingdom of Denmark'], 'den'],
+    ['Swedish', 'swe', ['Sweden'], 'swe'], ['Uruguayan', 'uru', ['Uruguay'], 'uru'], ['Croatian', 'cro', ['Croatia'], 'cro'],
+    ['Nigerian', 'nga', ['Nigeria'], 'nga'], ['Ghanaian', 'gha', ['Ghana'], 'gha'], ['Cameroonian', 'cmr', ['Cameroon'], 'cmr'],
+    ['Senegalese', 'sen', ['Senegal'], 'sen'], ['Ivorian', 'civ', ['Ivory Coast'], 'civ'], ['American', 'usa', ['United States'], 'usa'],
+    ['Australian', 'aus', ['Australia'], 'aus'], ['Japanese', 'jpn', ['Japan'], 'jpn'], ['South Korean', 'kor', ['South Korea'], 'kor'],
+    ['Colombian', 'col', ['Colombia']], ['Moroccan', 'mar', ['Morocco']], ['Polish', 'pol', ['Poland']], ['Swiss', 'sui', ['Switzerland']],
+    ['Greek', 'gre', ['Greece']], ['Austrian', 'aut', ['Austria']], ['Czech', 'cze', ['Czech Republic']], ['Icelandic', 'isl', ['Iceland']],
+    ['Turkish', 'tur', ['Turkey']], ['Finnish', 'fin', ['Finland']], ['Serbian', 'srb', ['Serbia']], ['Algerian', 'alg', ['Algeria']],
+    ['Mexican', 'mex', ['Mexico']], ['Chilean', 'chi', ['Chile']], ['Paraguayan', 'par', ['Paraguay']], ['Ecuadorian', 'ecu', ['Ecuador']],
+    ['Canadian', 'can', ['Canada']], ['Malian', 'mli', ['Mali']], ['South African', 'rsa', ['South Africa']], ['New Zealand', 'nzl', ['New Zealand']]
+  ];
+  var NAT_BY_CODE = {};
+  NATS.forEach(function (n) { NAT_BY_CODE[n[1]] = n; });
+
+  var RIVAL_TEXT = {};
+  [['celtic', 'rangers', 'Crossed the Old Firm divide: played for both Celtic and Rangers'],
+    ['arsenal', 'spurs', 'Crossed the north London divide: played for both Arsenal and Tottenham'],
+    ['liverpool', 'everton', 'Crossed Stanley Park: played for both Liverpool and Everton'],
+    ['manutd', 'mancity', 'Red and blue: played for both Manchester United and Manchester City'],
+    ['liverpool', 'manutd', 'Played for both Liverpool and Manchester United'],
+    ['newcastle', 'sunderland', 'Crossed the Tyne–Wear divide: played for both Newcastle and Sunderland'],
+    ['realmadrid', 'barcelona', 'El Clásico on both sides: played for both Real Madrid and Barcelona'],
+    ['realmadrid', 'atletico', 'Both sides of Madrid: played for both Real and Atlético'],
+    ['milan', 'inter', 'Both sides of the Derby della Madonnina: played for both Milan and Inter'],
+    ['roma', 'lazio', 'Both sides of the Rome derby: played for both Roma and Lazio'],
+    ['juventus', 'inter', 'Derby d’Italia on both sides: played for both Juventus and Inter'],
+    ['ajax', 'feyenoord', 'De Klassieker on both sides: played for both Ajax and Feyenoord'],
+    ['benfica', 'porto', 'Played for both Benfica and Porto'], ['benfica', 'sporting', 'Both sides of Lisbon: played for both Benfica and Sporting'],
+    ['galatasaray', 'fenerbahce', 'Crossed the Bosphorus: played for both Galatasaray and Fenerbahçe'],
+    ['astonvilla', 'birmingham', 'Second City on both sides: played for both Aston Villa and Birmingham'],
+    ['westham', 'spurs', 'Played for both West Ham and Tottenham'], ['chelsea', 'spurs', 'Played for both Chelsea and Tottenham'],
+    ['sheffutd', 'sheffwed', 'The Steel City on both sides: played for both Sheffield United and Wednesday'],
+    ['forest', 'derby', 'Both sides of the East Midlands derby: played for both Forest and Derby'],
+    ['southampton', 'portsmouth', 'Played for both Southampton and Portsmouth'], ['palace', 'brighton', 'Played for both Crystal Palace and Brighton'],
+    ['leeds', 'manutd', 'Played for both Leeds and Manchester United'], ['wolves', 'westbrom', 'Black Country on both sides: played for both Wolves and West Brom'],
+    ['bayern', 'dortmund', 'Der Klassiker on both sides: played for both Bayern and Dortmund'], ['psg', 'marseille', 'Le Classique on both sides: played for both PSG and Marseille']
+  ].forEach(function (r) { RIVAL_TEXT[r[0] + ':' + r[1]] = r[2]; });
+
+  /* The built sets plus questions worked out here from the same squads, so a data update brings both. */
+  var allSets = null;
+  function sets() {
+    if (allSets && allSets.from === SETS.sets) return allSets.list;
+    var list = SETS.sets.slice();
+    var have = {};
+    list.forEach(function (s) { have[s.id] = 1; if (s.t === 'both') have['both-' + s.b + '-' + s.a] = 1; });
+    var clubs = DB.teams.filter(function (t) { return !t.nt; }).map(function (t) { return team(t.k); });
+    Object.keys(RIVAL_TEXT).forEach(function (pair) {
+      var k = pair.split(':'), A = team(k[0]), B = team(k[1]);
+      if (!A || !B || have['both-' + k[0] + '-' + k[1]]) return;
+      var n = A._list.filter(function (p) { return B._set.has(p); }).length;
+      if (n >= 10) list.push({ id: 'both-' + k[0] + '-' + k[1], t: 'both', a: k[0], b: k[1], n: n });
+    });
+    clubs.forEach(function (club) {
+      if (!have['gk-' + club.k]) {
+        var keepers = club._list.filter(function (p) { return position(p) === 'G'; }).length;
+        if (keepers >= 12) list.push({ id: 'gk-' + club.k, t: 'gk', a: club.k, n: keepers });
+      }
+      NATS.forEach(function (nat) {
+        if (nat[3] && have['nt-' + nat[3] + '-' + club.k]) return;
+        var n = club._list.filter(function (p) { return isNat(p, nat); }).length;
+        if (n >= 10 && n <= 160) list.push({ id: 'nat-' + nat[1] + '-' + club.k, t: 'nat', a: club.k, b: nat[1], n: n });
+      });
+    });
+    allSets = { from: SETS.sets, list: list };
+    return list;
+  }
+
+  function isNat(p, nat) {
+    if (nat[2].indexOf(nation(p)) >= 0) return true;
+    var capped = nat[3] && team(nat[3]);
+    return !!(capped && capped._set.has(p));
   }
 
   function setMembers(s) {
@@ -120,6 +201,10 @@
     if (!A) return [];
     if (s.t === 'club') return A._list.slice();
     if (s.t === 'gk') return A._list.filter(function (p) { return position(p) === 'G'; });
+    if (s.t === 'nat') {
+      var nat = NAT_BY_CODE[s.b];
+      return nat ? A._list.filter(function (p) { return isNat(p, nat); }) : [];
+    }
     var B = team(s.b);
     if (!B) return [];
     return A._list.filter(function (p) { return B._set.has(p); });
@@ -166,6 +251,7 @@
   /* ───────── search ───────── */
 
   var kinds = {};
+  var MUST_CLUBS = [['Chelsea F.C.', 100]];
 
   function entriesFor(kind) {
     if (kinds[kind]) return kinds[kind];
@@ -177,7 +263,14 @@
       });
     } else {
       var raw = kind === 'club' ? DB.clubs : kind === 'manager' ? DB.managers : DB.nations;
-      (raw ? raw.split('|') : []).forEach(function (s, i) {
+      raw = raw ? raw.split('|') : [];
+      /* Wikidata does not class every big club as a football club (Chelsea), so they are added here. */
+      if (kind === 'club') {
+        var listed = {};
+        raw.forEach(function (s) { listed[clubKey(s.slice(0, s.lastIndexOf('~')))] = 1; });
+        MUST_CLUBS.forEach(function (c) { if (!listed[clubKey(c[0])]) raw.push(c[0] + '~' + c[1]); });
+      }
+      raw.forEach(function (s, i) {
         var cut = s.lastIndexOf('~');
         var label = s.slice(0, cut);
         var shown = kind === 'club' ? prettyClub(label) : label;
@@ -265,6 +358,7 @@
   function reload(db, sets) {
     DB = db;
     SETS = sets;
+    allSets = null;
     names = null;
     teamIndex = null;
     kinds = {};
@@ -283,7 +377,7 @@
     team: team,
     teamName: teamName,
     teamKeys: teamKeys,
-    sets: function () { return SETS.sets; },
+    sets: sets,
     boards: function () { return SETS.boards; },
     setText: setText,
     setMembers: setMembers,

@@ -37,22 +37,46 @@
     '<g class="mark"><text class="mark__text" x="34" y="0" text-anchor="middle"></text></g>' +
     '<circle class="ball" cx="34" cy="86" r="1.5" fill="#fff" stroke="#111" stroke-width=".3"/></svg>';
 
-  /* A balanced day: a couple of each kind of question, never two alike. */
-  function chooseQuestions(rand) {
+  /* Big clubs come up more than mid-table ones; derbies get a boost. */
+  var BIG = { arsenal: 1, chelsea: 1, liverpool: 1, manutd: 1, mancity: 1, spurs: 1, newcastle: 1, everton: 1, westham: 1, astonvilla: 1,
+    celtic: 1, rangers: 1, realmadrid: 1, barcelona: 1, atletico: 1, bayern: 1, dortmund: 1, juventus: 1, milan: 1, inter: 1, psg: 1, ajax: 1 };
+  var SEEN_KEY = 'footballaio.longshots.seen.v1';
+
+  function weight(s) {
+    var w = 1;
+    [s.a, s.b].forEach(function (k) {
+      if (!k) return;
+      var t = Footy.team(k);
+      w *= BIG[k] ? 4 : t && t.nt ? 2 : 1;
+    });
+    if (s.t === 'both' && Footy.setText(s).indexOf(':') > 0) w *= 3;
+    return w;
+  }
+
+  function loadSeen() {
+    try { return JSON.parse(g.Store.read(SEEN_KEY) || '[]'); } catch (e) { return []; }
+  }
+
+  /* A balanced round: a couple of each kind of question, never two alike.
+     Free play skips questions seen in the last few hundred. */
+  function chooseQuestions(rand, avoid) {
     var sets = Footy.sets();
-    var byType = { club: [], both: [], nt: [], gk: [] };
-    sets.forEach(function (s) { if (byType[s.t]) byType[s.t].push(s); });
-    var plan = ['club', 'both', 'nt', 'gk', 'both', 'nt', 'club'];
+    var byType = { club: [], both: [], nt: [], nat: [], gk: [] };
+    sets.forEach(function (s) { if (byType[s.t] && !avoid[s.id]) byType[s.t].push(s); });
+    var plan = ['club', 'both', 'nat', 'nt', 'gk', 'both', 'nat'];
     var used = {};
     var picks = [];
     plan.forEach(function (t) {
-      var options = g.Daily.shuffle(byType[t].length ? byType[t] : sets, rand);
+      var pool = byType[t].length ? byType[t] : sets;
+      /* Weighted shuffle: a bigger weight tends to sort earlier. */
+      var options = pool.map(function (s) { return { s: s, k: Math.pow(rand(), 1 / weight(s)) }; })
+        .sort(function (x, y) { return y.k - x.k; });
       for (var i = 0; i < options.length; i++) {
-        var s = options[i];
-        var clubs = [s.a, s.b].filter(Boolean);
+        var s = options[i].s;
+        var clubs = [s.a, s.b].filter(function (k) { var t = k && Footy.team(k); return t && !t.nt; });
         if (used[s.id] || clubs.some(function (c) { return used['c:' + c]; })) continue;
         used[s.id] = 1;
-        clubs.forEach(function (c) { if (!Footy.team(c).nt) used['c:' + c] = 1; });
+        clubs.forEach(function (c) { used['c:' + c] = 1; });
         picks.push(s);
         return;
       }
@@ -76,9 +100,14 @@
     better: 'high',
     distance: distance,
     tier: tier,
+    chooseQuestions: chooseQuestions,
 
     start: function (ctx) {
-      var questions = chooseQuestions(ctx.rand);
+      var seen = loadSeen();
+      var avoid = {};
+      if (ctx.mode === 'practice') seen.forEach(function (id) { avoid[id] = 1; });
+      var questions = chooseQuestions(ctx.rand, avoid);
+      try { g.Store.write(SEEN_KEY, JSON.stringify(seen.concat(questions.map(function (q) { return q.id; })).slice(-350))); } catch (e) { /* not kept */ }
       var shots = [];
       var qi = -1;
       var over = false;

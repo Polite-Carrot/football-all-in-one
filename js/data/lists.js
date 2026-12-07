@@ -223,6 +223,95 @@
       ['right-back', 'Nahuel Molina'], ['centre-back', 'Cristian Romero'], ['centre-back', 'Nicol\u00e1s Otamendi'],
       ['left-back', 'Nicol\u00e1s Tagliafico'], ['central midfielder', 'Rodrigo De Paul'], ['holding midfielder', 'Enzo Fern\u00e1ndez'],
       ['central midfielder', 'Alexis Mac Allister'], ['captain', 'Lionel Messi'], ['striker', 'Juli\u00e1n \u00c1lvarez'],
-      ['left winger', '\u00c1ngel Di Mar\u00eda']] }
+      ['left winger', '\u00c1ngel Di Mar\u00eda']] },
+
+    { id: 'wc-golden-ball', q: 'World Cup Golden Ball winners (best player of the tournament), 1982\u20132018', type: 'player', kill: 'the {s} winner', a: [
+      ['1982', 'Paolo Rossi'], ['1986', 'Diego Maradona'], ['1990', 'Salvatore Schillaci'], ['1994', 'Rom\u00e1rio'],
+      ['1998', 'Ronaldo'], ['2002', 'Oliver Kahn'], ['2006', 'Zinedine Zidane'], ['2010', 'Diego Forl\u00e1n'],
+      ['2014', 'Lionel Messi'], ['2018', 'Luka Modri\u0107']] },
+
+    { id: 'mufc-no7', q: 'Every Manchester United No. 7 of the squad-number era, from Cantona to Mount', type: 'player', kill: 'the No. 7 from {s}', a: [
+      ['1993', '\u00c9ric Cantona'], ['1997', 'David Beckham'], ['2003', 'Cristiano Ronaldo'], ['2009', 'Michael Owen'],
+      ['2012', 'Antonio Valencia'], ['2014', '\u00c1ngel Di Mar\u00eda'], ['2015', 'Memphis Depay'], ['2018', 'Alexis S\u00e1nchez'],
+      ['2020', 'Edinson Cavani'], ['2023', 'Mason Mount']], note: 'Slot shows when each first wore it. Ronaldo wore it again in 2021.' },
+
+    { id: 'fa-cup-91-21', q: 'FA Cup winners, 1991\u20132021 (ten different clubs)', type: 'club', kill: 'the {s} winner', a: [
+      ['1991', 'Tottenham Hotspur F.C.'], ['1992', 'Liverpool F.C.'], ['1993', 'Arsenal F.C.'], ['1994', 'Manchester United F.C.'],
+      ['1995', 'Everton F.C.'], ['1997', 'Chelsea F.C.'], ['2008', 'Portsmouth F.C.'], ['2011', 'Manchester City F.C.'],
+      ['2013', 'Wigan Athletic F.C.'], ['2021', 'Leicester City F.C.']], note: 'Slot shows each club\u2019s first win in the period.' },
+
+    { id: 'ec-1956-77', q: 'European Cup winners, 1956\u20131977 (ten different clubs)', type: 'club', kill: 'the {s} winner', a: [
+      ['1956', 'Real Madrid CF'], ['1961', 'S.L. Benfica'], ['1963', 'AC Milan'], ['1964', 'Inter Milan'], ['1967', 'Celtic F.C.'],
+      ['1968', 'Manchester United F.C.'], ['1970', 'Feyenoord Rotterdam'], ['1971', 'AFC Ajax'], ['1974', 'FC Bayern Munich'],
+      ['1977', 'Liverpool F.C.']], note: 'Slot shows each club\u2019s first win.' },
+
+    { id: 'cl-2006-25', q: 'Champions League winners, 2006\u20132025 (ten different clubs)', type: 'club', kill: 'the {s} winner', a: [
+      ['2006', 'FC Barcelona'], ['2007', 'AC Milan'], ['2008', 'Manchester United F.C.'], ['2010', 'Inter Milan'],
+      ['2012', 'Chelsea F.C.'], ['2013', 'FC Bayern Munich'], ['2014', 'Real Madrid CF'], ['2019', 'Liverpool F.C.'],
+      ['2023', 'Manchester City F.C.'], ['2025', 'Paris Saint-Germain F.C.']], note: 'Slot shows each club\u2019s first win in the period.' },
+
+    { id: 'wc-hosts-90-22', q: 'World Cup host nations, 1990\u20132022', type: 'nation', kill: 'the {s} host', a: [
+      ['1990', 'Italy'], ['1994', 'United States'], ['1998', 'France'], ['2002', 'South Korea'], ['2002', 'Japan'],
+      ['2006', 'Germany'], ['2010', 'South Africa'], ['2014', 'Brazil'], ['2018', 'Russia'], ['2022', 'Qatar']] },
+
+    { id: 'euro-hosts', q: 'European Championship host nations, 1996\u20132024 (leaving out the pan-European Euro 2020)', type: 'nation', kill: 'a {s} host', a: [
+      ['1996', 'England'], ['2000', 'Belgium'], ['2000', 'Netherlands'], ['2004', 'Portugal'], ['2008', 'Austria'],
+      ['2008', 'Switzerland'], ['2012', 'Poland'], ['2012', 'Ukraine'], ['2016', 'France'], ['2024', 'Germany']] },
+
+    { id: 'rma-2002', q: "Real Madrid's 2002 Champions League final XI (Zidane's volley) \u2014 the ten outfield starters", type: 'player', kill: XI, a: [
+      ['right-back', 'M\u00edchel Salgado'], ['captain', 'Fernando Hierro'], ['centre-back', 'Iv\u00e1n Helguera'], ['left-back', 'Roberto Carlos'],
+      ['holding midfielder', 'Claude Mak\u00e9l\u00e9l\u00e9'], ['right winger', 'Lu\u00eds Figo'], ['volley scorer', 'Zinedine Zidane'],
+      ['left midfielder', 'Santiago Solari'], ['striker', 'Ra\u00fal Gonz\u00e1lez'], ['striker', 'Fernando Morientes']] },
+
+    { id: 'afc-2006', q: "Arsenal's 2006 Champions League final XI \u2014 the ten outfield starters", type: 'player', kill: XI, a: [
+      ['right-back', 'Emmanuel Ebou\u00e9'], ['centre-back', 'Kolo Tour\u00e9'], ['scorer', 'Sol Campbell'], ['left-back', 'Ashley Cole'],
+      ['right midfielder', 'Alexander Hleb'], ['holding midfielder', 'Gilberto Silva'], ['central midfielder', 'Cesc F\u00e0bregas'],
+      ['left midfielder', 'Freddie Ljungberg'], ['sacrificed winger', 'Robert Pir\u00e8s'], ['striker', 'Thierry Henry']] },
+
+    { id: 'thfc-2019', q: "Tottenham's 2019 Champions League final XI \u2014 the ten outfield starters", type: 'player', kill: XI, a: [
+      ['right-back', 'Kieran Trippier'], ['centre-back', 'Toby Alderweireld'], ['centre-back', 'Jan Vertonghen'], ['left-back', 'Danny Rose'],
+      ['central midfielder', 'Moussa Sissoko'], ['central midfielder', 'Harry Winks'], ['playmaker', 'Christian Eriksen'],
+      ['attacking midfielder', 'Dele Alli'], ['forward', 'Son Heung-min'], ['captain', 'Harry Kane']] },
+
+    { id: 'inter-2010', q: "Inter's 2010 Champions League final XI (Mourinho's treble) \u2014 the ten outfield starters", type: 'player', kill: XI, a: [
+      ['right-back', 'Maicon'], ['centre-back', 'L\u00facio'], ['centre-back', 'Walter Samuel'], ['left-back', 'Cristian Chivu'],
+      ['captain', 'Javier Zanetti'], ['holding midfielder', 'Esteban Cambiasso'], ['right forward', "Samuel Eto'o"],
+      ['playmaker', 'Wesley Sneijder'], ['left forward', 'Goran Pandev'], ['two-goal hero', 'Diego Milito']] },
+
+    { id: 'rma-2014', q: "Real Madrid's 2014 Champions League final XI (La D\u00e9cima) \u2014 the ten outfield starters", type: 'player', kill: XI, a: [
+      ['right-back', 'Dani Carvajal'], ['centre-back', 'Rapha\u00ebl Varane'], ['93rd-minute equaliser', 'Sergio Ramos'],
+      ['left-back', 'F\u00e1bio Coentr\u00e3o'], ['holding midfielder', 'Sami Khedira'], ['central midfielder', 'Luka Modri\u0107'],
+      ['left midfielder', '\u00c1ngel Di Mar\u00eda'], ['right forward', 'Gareth Bale'], ['striker', 'Karim Benzema'],
+      ['left forward', 'Cristiano Ronaldo']] },
+
+    { id: 'mcfc-2012', q: "Manchester City's XI on the day of Ag\u00fcerooo (QPR, May 2012) \u2014 the ten outfield starters", type: 'player', kill: XI, a: [
+      ['right-back', 'Pablo Zabaleta'], ['captain', 'Vincent Kompany'], ['centre-back', 'Joleon Lescott'], ['left-back', 'Ga\u00ebl Clichy'],
+      ['holding midfielder', 'Gareth Barry'], ['central midfielder', 'Yaya Tour\u00e9'], ['right midfielder', 'Samir Nasri'],
+      ['playmaker', 'David Silva'], ['striker', 'Carlos Tevez'], ['93:20 hero', 'Sergio Ag\u00fcero']] },
+
+    { id: 'por-2016', q: "Portugal's Euro 2016 final XI \u2014 the ten outfield starters", type: 'player', kill: XI, a: [
+      ['right-back', 'C\u00e9dric Soares'], ['centre-back', 'Pepe'], ['centre-back', 'Jos\u00e9 Fonte'], ['left-back', 'Rapha\u00ebl Guerreiro'],
+      ['holding midfielder', 'William Carvalho'], ['central midfielder', 'Adrien Silva'], ['central midfielder', 'Renato Sanches'],
+      ['left midfielder', 'Jo\u00e3o M\u00e1rio'], ['forward', 'Nani'], ['captain', 'Cristiano Ronaldo']] },
+
+    { id: 'fra-2018', q: "France's 2018 World Cup final XI \u2014 the ten outfield starters", type: 'player', kill: XI, a: [
+      ['right-back', 'Benjamin Pavard'], ['centre-back', 'Rapha\u00ebl Varane'], ['centre-back', 'Samuel Umtiti'], ['left-back', 'Lucas Hern\u00e1ndez'],
+      ['ball-winner', "N'Golo Kant\u00e9"], ['scorer', 'Paul Pogba'], ['right forward', 'Kylian Mbapp\u00e9'], ['penalty taker', 'Antoine Griezmann'],
+      ['left midfielder', 'Blaise Matuidi'], ['striker', 'Olivier Giroud']] },
+
+    { id: 'esp-2012', q: "Spain's Euro 2012 final XI (no recognised striker) \u2014 the ten outfield starters", type: 'player', kill: XI, a: [
+      ['right-back', '\u00c1lvaro Arbeloa'], ['centre-back', 'Gerard Piqu\u00e9'], ['centre-back', 'Sergio Ramos'], ['scorer', 'Jordi Alba'],
+      ['holding midfielder', 'Sergio Busquets'], ['central midfielder', 'Xabi Alonso'], ['playmaker', 'Xavi'], ['scorer', 'David Silva'],
+      ['false nine', 'Cesc F\u00e0bregas'], ['left forward', 'Andr\u00e9s Iniesta']] },
+
+    { id: 'bra-1970', q: "Brazil's 1970 World Cup final XI \u2014 the ten outfield starters", type: 'player', kill: XI, a: [
+      ['captain', 'Carlos Alberto'], ['centre-back', 'Brito'], ['centre-back', 'Wilson Piazza'], ['left-back', 'Everaldo'],
+      ['holding midfielder', 'Clodoaldo'], ['playmaker', 'G\u00e9rson'], ['right winger', 'Jairzinho'], ['forward', 'Tost\u00e3o'],
+      ['No. 10', 'Pel\u00e9'], ['left midfielder', 'Rivellino']] },
+
+    { id: 'arg-1986', q: "Argentina's 1986 World Cup final XI \u2014 the ten outfield starters", type: 'player', kill: XI, a: [
+      ['right-back', 'Jos\u00e9 Luis Cuciuffo'], ['scorer', 'Jos\u00e9 Luis Brown'], ['centre-back', 'Oscar Ruggeri'], ['left-back', 'Julio Olarticoechea'],
+      ['right midfielder', 'Ricardo Giusti'], ['holding midfielder', 'Sergio Batista'], ['central midfielder', 'H\u00e9ctor Enrique'],
+      ['winner scorer', 'Jorge Burruchaga'], ['captain', 'Diego Maradona'], ['scorer', 'Jorge Valdano']] }
   ];
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -306,15 +306,15 @@
     if (state.screen !== 'game') go('game');
   }
 
-  /* A practice pick that avoids the last few seen. */
+  /* A free play pick that avoids most of those seen lately. */
   function practiceChoice(id, n) {
     var recent = progress.recent[id] || [];
-    var keep = Math.min(recent.length, Math.max(0, n - 1), 12);
-    var avoid = recent.slice(-keep);
+    var keep = Math.min(recent.length, Math.floor(n * 0.75), 60);
+    var avoid = recent.slice(recent.length - keep);
     var options = [];
     for (var i = 0; i < n; i++) if (avoid.indexOf(i) < 0) options.push(i);
     var pick = options[Math.floor(Math.random() * options.length)];
-    progress.recent[id] = recent.concat([pick]).slice(-12);
+    progress.recent[id] = recent.concat([pick]).slice(-60);
     return pick;
   }
 
