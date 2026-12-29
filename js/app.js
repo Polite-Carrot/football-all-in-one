@@ -169,6 +169,7 @@
 
   function onPopState() {
     if (ignorePop) { ignorePop = false; return; }
+    if (!$('update-required').hidden) { history.pushState({ s: state.screen }, ''); return; }
     /* Back on the first hand-off, which sits over the versus setup. */
     if (state.vs && state.screen === 'lobby') {
       history.pushState({ s: 'lobby' }, '');
@@ -2064,6 +2065,7 @@
       if (document.visibilityState !== 'visible') { persistRound(); return; }
       /* A new day may have started while the game sat in the background. */
       closeStaleDailies();
+      checkRequiredUpdate();
       if (window.Reminders) window.Reminders.sync(doneDays());
       if (reminderFromSettings) finishReminderFromSettings();
       if (state.screen === 'home') renderHome();
@@ -2076,6 +2078,7 @@
 
   function onKey(e) {
     if (e.key !== 'Escape') return;
+    if (!$('update-required').hidden) return;
     if (!$('reminder-offer').hidden) { closeReminderOffer(); return; }
     if (!$('review-ask').hidden) { closeModal('review-ask'); return; }
     if (!$('feedback').hidden) { closeModal('feedback'); return; }
@@ -2213,6 +2216,70 @@
     renderHome();
     startDataFeed();
     bindLinks();
+    bindUpdate();
+  }
+
+  /* ───────── required update ─────────
+     site/feed/v1/app.json names the oldest version still allowed on each
+     platform. Anything older gets a screen it cannot close, pointing at the
+     store. The last answer is remembered, so going offline is no way round it. */
+  var UPDATE_KEY = 'footballaio.minversion.v1';
+  var BUNDLE_ID = 'com.politecarrot.footballallinone';
+  var updateStore = '';
+
+  function versionOlder(a, b) {
+    var x = String(a || '0').split('.'), y = String(b || '0').split('.');
+    for (var i = 0; i < Math.max(x.length, y.length); i++) {
+      var d = (parseInt(x[i], 10) || 0) - (parseInt(y[i], 10) || 0);
+      if (d) return d < 0;
+    }
+    return false;
+  }
+
+  function bindUpdate() {
+    $('update-go').addEventListener('click', openStore);
+    checkRequiredUpdate();
+  }
+
+  function checkRequiredUpdate() {
+    var platform = nativePlatform();
+    var App = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.App;
+    if (!platform || !App || !App.getInfo || typeof fetch !== 'function') return;
+    App.getInfo().then(function (info) {
+      var known = readJson(UPDATE_KEY);
+      if (known.min && versionOlder(info.version, known.min)) requireUpdate(known.store);
+      return fetch(window.DataFeed.url + 'app.json', { cache: 'no-cache', credentials: 'omit' })
+        .then(function (r) { return r.ok ? r.json() : null; })
+        .then(function (cfg) {
+          var min = cfg && cfg.minVersion && String(cfg.minVersion[platform] || '');
+          if (!min || !/^\d+(\.\d+){0,2}$/.test(min)) return;
+          var store = cfg.store && typeof cfg.store[platform] === 'string' && /^https:\/\//.test(cfg.store[platform]) ? cfg.store[platform] : '';
+          window.Store.write(UPDATE_KEY, JSON.stringify({ min: min, store: store }));
+          if (versionOlder(info.version, min)) requireUpdate(store);
+          else $('update-required').hidden = true;
+        });
+    }).catch(function () { /* offline: the remembered minimum still applies */ });
+  }
+
+  function requireUpdate(store) {
+    updateStore = store || '';
+    persistRound();
+    $('update-required').hidden = false;
+    track('update_required', {});
+    try { $('update-go').focus({ preventScroll: true }); } catch (e) { /* older engines */ }
+  }
+
+  function openStore() {
+    if (updateStore) { window.location.href = updateStore; return; }
+    if (nativePlatform() === 'android') { window.location.href = 'https://play.google.com/store/apps/details?id=' + BUNDLE_ID; return; }
+    /* No App Store link set yet: Apple's lookup finds it from the bundle id. */
+    fetch('https://itunes.apple.com/lookup?bundleId=' + BUNDLE_ID, { credentials: 'omit' })
+      .then(function (r) { return r.json(); })
+      .then(function (j) {
+        var url = j && j.results && j.results[0] && j.results[0].trackViewUrl;
+        window.location.href = /^https:\/\/apps\.apple\.com\//.test(url || '') ? url : 'https://apps.apple.com/search?term=Football%20All-in-One';
+      })
+      .catch(function () { window.location.href = 'https://apps.apple.com/search?term=Football%20All-in-One'; });
   }
 
   /* footballaio://play/FAIO2... from a tapped Versus link, at launch or while the app is open. */

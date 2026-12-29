@@ -344,6 +344,17 @@
   setTimeout(dismissBoot, 4000);
 })();
 </script>
+<!-- ─────────────── update required (over everything, cannot be closed) ─────────────── -->
+<div id="update-required" class="overlay overlay--top" hidden>
+  <div class="modal" role="alertdialog" aria-modal="true" aria-labelledby="update-title" aria-describedby="update-line">
+    <h2 id="update-title">Update required</h2>
+    <p class="modal__line" id="update-line">A new version of Football All-in-One is out. Update to keep playing — your progress and streak are safe.</p>
+    <div class="modal__actions">
+      <button id="update-go" class="btn btn--primary" type="button">Update now</button>
+    </div>
+  </div>
+</div>
+
 <script src="js/store.js"></script>
 <script src="js/daily.js"></script>
 <script src="js/data/db.js"></script>
