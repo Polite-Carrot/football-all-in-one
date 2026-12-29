@@ -79,10 +79,9 @@ function screenshotLayout(scene, source, kind, width, height, preview) {
   `);
 }
 
-function artwork(width, height) {
+function artwork(width, height, kind) {
   const header = width / height > 1.6;
-  /* The header is shown small on the App Store, so it is laid out on a narrower canvas and scaled up further. */
-  const scale = width / (header ? 640 : 1000);
+  const scale = width / 1000;
   const games = [
     ['tenable', 'Football Tenable', 'Name the top ten.', '<g fill="none" stroke="currentColor" stroke-width="2"><rect x="30" y="8" width="120" height="18" rx="4"/><rect x="30" y="31" width="120" height="18" rx="4"/><rect x="30" y="54" width="120" height="18" rx="4"/></g><g font-size="15"><text x="52" y="22">01</text><text x="52" y="45">02</text><text x="52" y="68">03</text></g><path d="M75 17h60M75 40h42M75 63h51" stroke="currentColor" stroke-width="4"/>'],
     ['501', '501', 'Count down to zero.', '<text x="65" y="58" font-size="64">501</text><path d="M114 40h32m-10-10 10 10-10 10" fill="none" stroke="currentColor" stroke-width="4"/><text x="163" y="54" font-size="40">0</text>'],
@@ -96,9 +95,59 @@ function artwork(width, height) {
     const scene = SCENES.find(candidate => candidate.id === id);
     return `<article style="--accent:${scene.color}"><figure><small>0${index + 1}</small><svg viewBox="0 0 180 80">${illustration}</svg></figure><h2>${header && id === 'tenable' ? 'Tenable' : name}</h2>${header ? '' : `<p>${rule}</p>`}</article>`;
   }).join('');
+  if (kind === 'feature') {
+    const row = games.map(([id, name, , illustration]) => {
+      const scene = SCENES.find(candidate => candidate.id === id);
+      return `<article style="--accent:${scene.color}"><svg viewBox="0 0 180 80">${illustration}</svg><h2>${id === 'tenable' ? 'Tenable' : name}</h2></article>`;
+    }).join('');
+    return html(`<main><i class="line"></i><i class="ring"></i>
+      <div class="message"><div class="brand"><img src="${icon}">FOOTBALL ALL-IN-ONE</div>
+      <h1><span>SEVEN FOOTBALL</span> <em>GAMES. ONE APP.</em></h1><p class="sub">New daily challenges every day</p></div><section>${row}</section></main>`, `
+      main{position:relative;width:1000px;height:${height / scale}px;overflow:hidden;transform:scale(${scale});transform-origin:top left;color:#fff;
+        background:repeating-linear-gradient(90deg,#0a2618 0 83.4px,#0c2d1d 83.4px 166.8px)}
+      .line{position:absolute;left:50%;top:0;bottom:0;border-left:2px solid #1d4a31}.ring{position:absolute;left:50%;top:150px;width:260px;height:260px;margin:-130px;border:2px solid #1d4a31;border-radius:50%}
+      .message{position:absolute;left:60px;right:60px;top:42px;display:flex;flex-direction:column;align-items:center;text-align:center}
+      .brand{display:flex;align-items:center;gap:10px;font:700 21px/1 Barlow;letter-spacing:.08em;color:#d8e8dc}.brand img{width:38px;border-radius:7px}
+      h1{margin:14px 0 0;font:800 64px/.95 'Barlow Condensed';white-space:nowrap}h1 em{font-style:normal;color:#c8f03c}
+      .sub{margin:12px 0 0;font:600 25px/1 Barlow;color:#d8e8dc}
+      section{position:absolute;left:40px;right:40px;bottom:34px;display:grid;grid-template-columns:repeat(7,1fr);gap:12px}
+      article{height:120px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;border-radius:10px;
+        border:1.5px solid #3c6b4f;color:var(--accent);background:linear-gradient(140deg,color-mix(in srgb,var(--accent) 18%,#0b2116),#081b11)}
+      article svg{width:104px;height:46px}article svg text{font-family:'Barlow Condensed';font-weight:800;fill:#fff;text-anchor:middle}
+      article h2{margin:0;font:800 22px/1 'Barlow Condensed';color:#fff;white-space:nowrap}
+    `);
+  }
+  /* iPhone shows only the centre of the header (about x 25-75%, y 12-58%) under the
+     back/share buttons and above the app card, so the message lives there and the
+     games frame it for iPad and wider views. */
+  if (header) {
+    const tiles = games.map(([id, name, , illustration], index) => {
+      const scene = SCENES.find(candidate => candidate.id === id);
+      return `<article class="t${index}" style="--accent:${scene.color}"><svg viewBox="0 0 180 80">${illustration}</svg><h2>${id === 'tenable' ? 'Tenable' : name}</h2></article>`;
+    }).join('');
+    return html(`<main><i class="line"></i><i class="ring"></i>${tiles}
+      <div class="message"><div class="brand"><img src="${icon}">FOOTBALL ALL-IN-ONE</div>
+      <h1><span>SEVEN FOOTBALL</span><em>GAMES. ONE APP.</em></h1><p class="sub">New daily challenges every day</p></div></main>`, `
+      main{position:relative;width:1000px;height:${height / scale}px;overflow:hidden;transform:scale(${scale});transform-origin:top left;color:#fff;
+        background:repeating-linear-gradient(90deg,#0a2618 0 83.4px,#0c2d1d 83.4px 166.8px)}
+      .line{position:absolute;left:50%;top:0;bottom:0;border-left:2px solid #1d4a31}.ring{position:absolute;left:50%;top:50%;width:300px;height:300px;margin:-150px;border:2px solid #1d4a31;border-radius:50%}
+      .message{position:absolute;left:270px;width:460px;top:78px;height:228px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;
+        background:radial-gradient(closest-side,#0a2618 70%,transparent)}
+      .brand{display:flex;align-items:center;gap:8px;font:700 17px/1 Barlow;letter-spacing:.08em;color:#d8e8dc}.brand img{width:30px;border-radius:6px}
+      h1{margin:10px 0 0;font:800 70px/.9 'Barlow Condensed';white-space:nowrap}h1 span,h1 em{display:block}h1 em{font-style:normal;color:#c8f03c}
+      .sub{margin:12px 0 0;font:600 23px/1 Barlow;color:#d8e8dc}
+      article{position:absolute;width:200px;height:150px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;border-radius:12px;
+        border:1.5px solid #3c6b4f;color:var(--accent);background:linear-gradient(140deg,color-mix(in srgb,var(--accent) 18%,#0b2116),#081b11)}
+      article svg{width:150px;height:67px}article svg text{font-family:'Barlow Condensed';font-weight:800;fill:#fff;text-anchor:middle}
+      article h2{margin:0;font:800 26px/1 'Barlow Condensed';color:#fff}
+      .t0{left:36px;top:60px}.t1{left:36px;top:232px}.t2{right:36px;top:60px}.t3{right:36px;top:232px}
+      .t4{left:264px;top:390px}.t5{left:400px;top:390px}.t6{left:536px;top:390px}.t4,.t5,.t6{width:200px}
+      .t4{left:186px}.t5{left:400px}.t6{left:614px}
+    `);
+  }
   return html(`<main class="${header ? 'wide' : ''}"><header><div class="brand"><img src="${icon}">Football<br>All-in-One</div><h1>Seven football <em>games.</em></h1></header>
     <section>${lineup}</section>${header ? '' : '<footer>Seven new challenges every day. <strong>Play solo or take on a friend.</strong></footer>'}</main>`, `
-    body{color:#102a1b}main{width:${width / scale}px;height:${height / scale}px;display:flex;flex-direction:column;transform:scale(${scale});transform-origin:top left;background:${header ? '#f6f5e9' : '#c8f03c'}}
+    body{color:#102a1b}main{width:${width / scale}px;height:${height / scale}px;display:flex;flex-direction:column;transform:scale(${scale});transform-origin:top left;background:#f6f5e9}
     header,footer{display:flex;align-items:center;justify-content:space-between;padding:0 34px}header{height:${header ? 94 : 112}px}.brand{display:flex;align-items:center;gap:10px;font:700 24px/.91 'Barlow Condensed'}.brand img{width:47px;border-radius:6px}h1,h2,p,figure{margin:0}h1{font:800 61px/1 'Barlow Condensed'}em{color:#18713e;font-style:normal}
     section{min-height:0;flex:1;display:grid;grid-template-columns:repeat(12,minmax(0,1fr));grid-template-rows:repeat(2,minmax(0,1fr));gap:20px;padding:22px 34px;background:repeating-linear-gradient(90deg,#092719 0 60px,#0b2b1c 60px 120px);color:white}article{grid-column:span 3;display:grid;grid-template-rows:minmax(0,1fr) auto auto;min-height:0}article:nth-child(n+5){grid-column:span 4}figure{position:relative;display:grid;place-items:center;margin-bottom:5px;border-radius:8px;color:var(--accent);border:1px solid #41604d;background:linear-gradient(115deg,color-mix(in srgb,var(--accent) 15%,#091e13),#0a1c12)}small{position:absolute;top:7px;left:9px;color:#bfcec3;font:700 13px/1 Barlow}svg{width:74%;height:88%;max-height:115px}svg text{font-family:'Barlow Condensed';font-weight:800;fill:#fff;text-anchor:middle}h2{font:800 30px/1.06 'Barlow Condensed'}p{font:500 18px/1.24 Barlow;color:#d4e4d7}footer{height:${header ? 46 : 54}px;font:600 20px/1 Barlow}footer strong{font-weight:600}
     .wide header{height:72px;padding:0 20px}.wide .brand{font-size:19px;gap:8px}.wide .brand img{width:38px}.wide h1{font-size:50px}
@@ -251,6 +300,7 @@ async function main() {
     if (!ONLY || ONLY === 'artwork' || ONLY === 'promotional') {
       await render(page, artwork(5244, 2950), path.join(OUTPUT, 'header-5244x2950.png'), 5244, 2950, temporary);
       await render(page, artwork(3840, 2560), path.join(OUTPUT, 'search-results-3840x2560.png'), 3840, 2560, temporary);
+      await render(page, artwork(1024, 500, 'feature'), path.join(OUTPUT, '../google-play/feature-graphic-1024x500.png'), 1024, 500, temporary);
       fs.rmSync(path.join(OUTPUT, 'search-results-3840x1646.png'), { force: true });
     }
     execFileSync('python3', ['-c', `

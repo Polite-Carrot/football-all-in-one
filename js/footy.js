@@ -110,6 +110,13 @@
       case 'both': return RIVAL_TEXT[s.a + ':' + s.b] || RIVAL_TEXT[s.b + ':' + s.a] || 'Played for both ' + teamName(s.a) + ' and ' + teamName(s.b);
       case 'nt': return (NATION_WORD[s.b] || teamName(s.b)) + ' internationals who played for ' + teamName(s.a);
       case 'nat': return NAT_BY_CODE[s.b][0] + ' players who played for ' + teamName(s.a);
+      case 'np': return NAT_BY_CODE[s.b][0] + ' ' + POS_WORD[s.c][1] + ' who played for ' + teamName(s.a);
+      case 'pos': return POS_WORD[s.b][0] + ' who played for ' + teamName(s.a);
+      case 'dec': return 'Born in the ' + s.b + 's and played for ' + teamName(s.a);
+      case 'nd': return NAT_BY_CODE[s.b][0] + ' players born in the ' + s.c + 's who played for ' + teamName(s.a);
+      case 'pd': return POS_WORD[s.b][0] + ' born in the ' + s.c + 's who played for ' + teamName(s.a);
+      case 'bp': return POS_WORD[s.c][0] + ' who played for both ' + teamName(s.a) + ' and ' + teamName(s.b);
+      case 'bd': return 'Born in the ' + s.c + 's and played for both ' + teamName(s.a) + ' and ' + teamName(s.b);
       case 'gk': return 'Goalkeepers who played for ' + teamName(s.a);
       case 'club': return 'Played for ' + teamName(s.a);
       default: return '';
@@ -165,35 +172,275 @@
   var allSets = null;
   function sets() {
     if (allSets && allSets.from === SETS.sets) return allSets.list;
-    var list = SETS.sets.slice();
+    var list = [];
     var have = {};
-    list.forEach(function (s) { have[s.id] = 1; if (s.t === 'both') have['both-' + s.b + '-' + s.a] = 1; });
-    var clubs = DB.teams.filter(function (t) { return !t.nt; }).map(function (t) { return team(t.k); });
-    Object.keys(RIVAL_TEXT).forEach(function (pair) {
-      var k = pair.split(':'), A = team(k[0]), B = team(k[1]);
-      if (!A || !B || have['both-' + k[0] + '-' + k[1]]) return;
-      var n = A._list.filter(function (p) { return B._set.has(p); }).length;
-      if (n >= 10) list.push({ id: 'both-' + k[0] + '-' + k[1], t: 'both', a: k[0], b: k[1], n: n });
-    });
-    clubs.forEach(function (club) {
-      if (!have['gk-' + club.k]) {
-        var keepers = club._list.filter(function (p) { return position(p) === 'G'; }).length;
-        if (keepers >= 12) list.push({ id: 'gk-' + club.k, t: 'gk', a: club.k, n: keepers });
+    function add(s) { if (!have[s.id] && interesting(s)) { have[s.id] = 1; list.push(s); } }
+    SETS.sets.forEach(function (s) { if (s.t === 'both') have['both-' + s.b + '-' + s.a] = 1; add(s); });
+    var all = DB.teams.map(function (t) { return team(t.k); }).filter(function (t) { return !EXCLUDE[t.k]; });
+    var clubs = all.filter(function (t) { return !t.nt; });
+    /* Every pair of teams with enough shared players: club and club, or club and national side. */
+    for (var i = 0; i < all.length; i++) {
+      for (var j = i + 1; j < all.length; j++) {
+        var A = all[i], B = all[j];
+        if (A.nt && B.nt) continue;
+        if (A.nt) { var swap = A; A = B; B = swap; }
+        var small = A._list.length < B._list.length ? A : B, other = small === A ? B : A;
+        var n = 0;
+        var split = {};
+        for (var k = 0; k < small._list.length; k++) {
+          var p = small._list[k];
+          if (!other._set.has(p)) continue;
+          n++;
+          var pp = position(p), dd = decade(p);
+          if (POS_WORD[pp]) split['p' + pp] = (split['p' + pp] || 0) + 1;
+          if (dd) split['d' + dd] = (split['d' + dd] || 0) + 1;
+        }
+        if (n < MIN_SET) continue;
+        if (B.nt) add({ id: 'nt-' + B.k + '-' + A.k, t: 'nt', a: A.k, b: B.k, n: n });
+        else add({ id: 'both-' + A.k + '-' + B.k, t: 'both', a: A.k, b: B.k, n: n });
+        Object.keys(split).forEach(function (key) {
+          if (split[key] < MIN_SET || split[key] === n) return;
+          var v = key.slice(1);
+          add({ id: (key[0] === 'p' ? 'bp-' : 'bd-') + v + '-' + A.k + '-' + B.k, t: key[0] === 'p' ? 'bp' : 'bd', a: A.k, b: B.k, c: key[0] === 'p' ? v : Number(v), n: split[key] });
+        });
       }
-      NATS.forEach(function (nat) {
-        if (nat[3] && have['nt-' + nat[3] + '-' + club.k]) return;
-        var n = club._list.filter(function (p) { return isNat(p, nat); }).length;
-        if (n >= 10 && n <= 160) list.push({ id: 'nat-' + nat[1] + '-' + club.k, t: 'nat', a: club.k, b: nat[1], n: n });
+    }
+    /* Squad slices: nationality, position, nationality and position, decade of birth. */
+    clubs.forEach(function (club) {
+      var count = {};
+      club._list.forEach(function (p) {
+        var pos = position(p), dec = decade(p);
+        natCodes(p).forEach(function (code) {
+          count['nat:' + code] = (count['nat:' + code] || 0) + 1;
+          if (POS_WORD[pos]) count['np:' + code + ':' + pos] = (count['np:' + code + ':' + pos] || 0) + 1;
+          if (dec) count['nd:' + code + ':' + dec] = (count['nd:' + code + ':' + dec] || 0) + 1;
+        });
+        if (POS_WORD[pos]) count['pos:' + pos] = (count['pos:' + pos] || 0) + 1;
+        if (POS_WORD[pos] && dec) count['pd:' + pos + ':' + dec] = (count['pd:' + pos + ':' + dec] || 0) + 1;
+        if (dec) count['dec:' + dec] = (count['dec:' + dec] || 0) + 1;
+      });
+      Object.keys(count).forEach(function (key) {
+        var n = count[key], part = key.split(':');
+        if (n < MIN_SET) return;
+        if (part[0] === 'nat') { if (!have['nt-' + part[1] + '-' + club.k]) add({ id: 'nat-' + part[1] + '-' + club.k, t: 'nat', a: club.k, b: part[1], n: n }); }
+        else if (part[0] === 'np') add({ id: 'np-' + part[1] + '-' + part[2] + '-' + club.k, t: 'np', a: club.k, b: part[1], c: part[2], n: n });
+        else if (part[0] === 'nd') add({ id: 'nd-' + part[1] + '-' + part[2] + '-' + club.k, t: 'nd', a: club.k, b: part[1], c: Number(part[2]), n: n });
+        else if (part[0] === 'pd') add({ id: 'pd-' + part[1] + '-' + part[2] + '-' + club.k, t: 'pd', a: club.k, b: part[1], c: Number(part[2]), n: n });
+        else if (part[0] === 'pos') add(part[1] === 'G' ? { id: 'gk-' + club.k, t: 'gk', a: club.k, n: n } : { id: 'pos-' + part[1] + '-' + club.k, t: 'pos', a: club.k, b: part[1], n: n });
+        else add({ id: 'dec-' + part[1] + '-' + club.k, t: 'dec', a: club.k, b: Number(part[1]), n: n });
       });
     });
     allSets = { from: SETS.sets, list: list };
     return list;
   }
 
-  function isNat(p, nat) {
-    if (nat[2].indexOf(nation(p)) >= 0) return true;
-    var capped = nat[3] && team(nat[3]);
-    return !!(capped && capped._set.has(p));
+  /* Questions about clubs few people follow are left out; a lesser club still
+     comes up alongside a big one ("played for both Liverpool and Bolton"). */
+  var EXCLUDE = { swindon: 1 };
+  var TIER_A = { arsenal: 1, chelsea: 1, liverpool: 1, manutd: 1, mancity: 1, spurs: 1, newcastle: 1, everton: 1, westham: 1, astonvilla: 1,
+    celtic: 1, rangers: 1, realmadrid: 1, barcelona: 1, atletico: 1, bayern: 1, dortmund: 1, juventus: 1, milan: 1, inter: 1, psg: 1, ajax: 1 };
+  var TIER_C = { barnsley: 1, blackpool: 1, bradford: 1, oldham: 1, wimbledon: 1, huddersfield: 1, luton: 1, reading: 1, coventry: 1, cardiff: 1,
+    hull: 1, charlton: 1, ipswich: 1, sheffwed: 1, derby: 1, swansea: 1, wigan: 1, bolton: 1, portsmouth: 1, qpr: 1, norwich: 1, watford: 1,
+    burnley: 1, stoke: 1, birmingham: 1, sheffutd: 1, blackburn: 1, middlesbrough: 1, sunderland: 1,
+    alhilal: 1, alnassr: 1, intermiami: 1, lagalaxy: 1 };
+  var MIN_SET = 6;
+
+  /* 0 never asked, 1 only beside a big club, 2 fine, 3 a big club. National sides count as 2. */
+  function tier(k) {
+    if (EXCLUDE[k]) return 0;
+    var t = team(k);
+    if (!t) return 0;
+    if (t.nt) return 2;
+    return TIER_A[k] ? 3 : TIER_C[k] ? 1 : 2;
+  }
+
+  function interesting(s) {
+    var keys = s.t === 'both' || s.t === 'nt' || s.t === 'bp' || s.t === 'bd' ? [s.a, s.b] : [s.a];
+    var tiers = keys.map(tier);
+    if (tiers.indexOf(0) >= 0) return false;
+    return tiers.indexOf(3) >= 0 || tiers.every(function (x) { return x >= 2; });
+  }
+
+  var POS_WORD = { G: ['Goalkeepers', 'goalkeepers'], D: ['Defenders', 'defenders'], M: ['Midfielders', 'midfielders'], F: ['Forwards', 'forwards'] };
+
+  function decade(p) { var b = birth(p); return b >= 1950 ? Math.floor(b / 10) * 10 : 0; }
+
+  /* ───────── ranked boards (Tenable, Tension) and 501 boards, worked out from the squads ─────────
+     Every team with league numbers, sliced by position, decade of birth,
+     nationality, and the other teams a player also played for. */
+
+  var playerTeamsIdx = null;
+  /* Team keys each player played for, in directory order. */
+  function playerTeams(p) {
+    if (!playerTeamsIdx) {
+      playerTeamsIdx = [];
+      DB.teams.forEach(function (t) {
+        team(t.k)._list.forEach(function (q) { (playerTeamsIdx[q] = playerTeamsIdx[q] || []).push(t.k); });
+      });
+    }
+    return playerTeamsIdx[p] || [];
+  }
+
+  var natCache = null;
+  function natOf(p) {
+    if (!natCache) natCache = [];
+    if (!natCache[p]) natCache[p] = natCodes(p);
+    return natCache[p];
+  }
+
+  var POS_ONE = { G: 'goalkeeper', D: 'defender', M: 'midfielder', F: 'forward' };
+  var POS_LABEL = { G: 'Goalkeeper', D: 'Defender', M: 'Midfielder', F: 'Forward' };
+
+  /* Filter key -> does player p qualify? */
+  function inFilter(key, p) {
+    if (!key) return true;
+    var k = key.split(':');
+    switch (k[0]) {
+      case 'pos': return position(p) === k[1];
+      case 'dec': return decade(p) === Number(k[1]);
+      case 'nat': return natOf(p).indexOf(k[1]) >= 0;
+      case 'np': return position(p) === k[2] && natOf(p).indexOf(k[1]) >= 0;
+      case 'pd': return position(p) === k[1] && decade(p) === Number(k[2]);
+      case 'also': var t = team(k[1]); return !!(t && t._set.has(p));
+      case 'ap': var ta = team(k[1]); return position(p) === k[2] && !!(ta && ta._set.has(p));
+      case 'ad': var td = team(k[1]); return decade(p) === Number(k[2]) && !!(td && td._set.has(p));
+      default: return false;
+    }
+  }
+
+  function alsoWho(k, plural) {
+    var t = team(k);
+    if (t && t.nt) return (NATION_WORD[k] || t.n) + ' international' + (plural ? 's' : '');
+    return (plural ? 'players' : 'player') + ' who also played for ' + teamName(k);
+  }
+
+  /* "by a French defender", "by a player born in the 1980s", "by a player who also played for Chelsea". */
+  function byWho(key) {
+    if (!key) return '';
+    var k = key.split(':');
+    switch (k[0]) {
+      case 'pos': return ' by a ' + POS_ONE[k[1]];
+      case 'dec': return ' by a player born in the ' + k[1] + 's';
+      case 'nat': return ' by a' + (/^[AEIOU]/.test(NAT_BY_CODE[k[1]][0]) ? 'n ' : ' ') + NAT_BY_CODE[k[1]][0] + ' player';
+      case 'np': return ' by a' + (/^[AEIOU]/.test(NAT_BY_CODE[k[1]][0]) ? 'n ' : ' ') + NAT_BY_CODE[k[1]][0] + ' ' + POS_ONE[k[2]];
+      case 'pd': return ' by a ' + POS_ONE[k[1]] + ' born in the ' + k[2] + 's';
+      case 'also': return ' by a' + (/^[AEIOU]/.test(alsoWho(k[1])) ? 'n ' : ' ') + alsoWho(k[1]);
+      case 'ap': return ' by a ' + POS_ONE[k[2]] + ' who also played for ' + teamName(k[1]);
+      case 'ad': return team(k[1]) && team(k[1]).nt
+        ? ' by a' + (/^[AEIOU]/.test(alsoWho(k[1])) ? 'n ' : ' ') + alsoWho(k[1]) + ' born in the ' + k[2] + 's'
+        : ' by a player born in the ' + k[2] + 's who also played for ' + teamName(k[1]);
+      default: return '';
+    }
+  }
+
+  function filterKeys(p, T) {
+    var out = [''], pos = position(p), dec = decade(p);
+    if (POS_ONE[pos]) out.push('pos:' + pos);
+    if (dec) out.push('dec:' + dec);
+    if (POS_ONE[pos] && dec) out.push('pd:' + pos + ':' + dec);
+    if (!T.nt) natOf(p).forEach(function (c) { out.push('nat:' + c); if (POS_ONE[pos]) out.push('np:' + c + ':' + pos); });
+    playerTeams(p).forEach(function (k) {
+      if (k === T.k || EXCLUDE[k]) return;
+      out.push('also:' + k);
+      if (POS_ONE[pos] && !team(k).nt) out.push('ap:' + k + ':' + pos);
+      if (dec) out.push('ad:' + k + ':' + dec);
+    });
+    return out;
+  }
+
+  var ranked = null;
+  function buildRanked() {
+    if (ranked && ranked.db === DB) return ranked;
+    var lists = [], boards = [];
+    DB.teams.forEach(function (t) {
+      var T = team(t.k);
+      if (!T._former.size || EXCLUDE[T.k]) return;
+      ['apps', 'goals'].forEach(function (metric) {
+        var buckets = {};
+        T._former.forEach(function (v, p) {
+          var val = metric === 'apps' ? v.apps : v.goals;
+          if (!(val > 0)) return;
+          filterKeys(p, T).forEach(function (key) { (buckets[key] = buckets[key] || []).push([p, val]); });
+        });
+        Object.keys(buckets).forEach(function (key) {
+          var alsoKey = /^(also|ap|ad):/.test(key) ? key.split(':')[1] : '';
+          if (alsoKey && !interesting({ t: 'both', a: T.k, b: alsoKey })) return;
+          if (!key && !interesting({ t: 'club', a: T.k })) return;
+          var rows = buckets[key];
+          if (rows.length >= 10) {
+            rows.sort(function (x, y) { return y[1] - x[1] || x[0] - y[0]; });
+            if (rows.length === 10 || rows[9][1] > rows[10][1]) lists.push(rankedBoard(T, metric, key, rows.slice(0, 10)));
+          }
+          var usable = 0;
+          for (var i = 0; i < rows.length; i++) if (rows[i][1] <= 180) usable++;
+          if (usable >= 25) boards.push({ id: 'g-' + metric + '-' + T.k + (key ? '-' + key.replace(/:/g, '-') : ''), t: T.nt ? (metric === 'apps' ? 'caps' : 'intgoals') : metric, a: T.k, f: key, n: usable });
+        });
+      });
+    });
+    ranked = { db: DB, lists: lists, boards: boards };
+    return ranked;
+  }
+
+  function rankedBoard(T, metric, key, rows) {
+    var who = NATION_WORD[T.k] || T.n;
+    var unit = T.nt ? (metric === 'apps' ? 'caps' : 'goals') : metric === 'apps' ? 'apps' : 'goals';
+    var q = T.nt
+      ? 'Most ' + who + (metric === 'apps' ? ' caps' : ' goals') + byWho(key)
+      : 'Most league ' + (metric === 'apps' ? 'appearances' : 'goals') + ' for ' + who + byWho(key);
+    return {
+      id: 'g-' + metric + '-' + T.k + (key ? '-' + key.replace(/:/g, '-') : ''),
+      q: q,
+      type: 'player',
+      kill: 'the player on {s}',
+      note: T.nt ? 'From our records.' : 'League games only, all spells added up. From our records.',
+      a: rows.map(function (r) { return [r[1] + ' ' + (r[1] === 1 ? unit.replace(/s$/, '') : unit), name(r[0])]; }),
+      ids: rows.map(function (r) { return r[0]; }),
+      weight: weightOf(T.k) * (/^(also|ap|ad):/.test(key) ? weightOf(key.split(':')[1]) : 2) * filterWeight(key)
+    };
+  }
+
+  /* How often a question comes round in the daily order: big clubs more. */
+  function weightOf(k) { var t = tier(k); return t === 3 ? 4 : t === 2 ? 2 : t === 1 ? 1 : 0; }
+
+  /* Headline questions come round more than deep combinations. */
+  var SET_KIND = { club: 5, both: 5, nt: 4, nat: 4, gk: 3, pos: 2, dec: 2, bp: 1, bd: 1, np: 1, nd: 1, pd: 0.6 };
+  var FILTER_KIND = { '': 8, nat: 4, pos: 3, also: 3, dec: 2, np: 1, pd: 1, ap: 1, ad: 0.6 };
+
+  function setWeight(s) {
+    var keys = s.b && typeof s.b === 'string' && team(s.b) ? [s.a, s.b] : [s.a];
+    return keys.reduce(function (w, k) { return w * weightOf(k); }, SET_KIND[s.t] || 1);
+  }
+
+  function filterWeight(key) { return FILTER_KIND[key ? key.split(':')[0] : ''] || 1; }
+
+  function boardWeight(b) {
+    var also = b.f && /^(also|ap|ad):/.test(b.f) ? weightOf(b.f.split(':')[1]) : 2;
+    return weightOf(b.a) * also * filterWeight(b.f);
+  }
+
+  /* "Neto · b. 1989 · Brazil · Valencia, Barcelona": a name shared by two
+     players needs his clubs to tell them apart. */
+  function clubHint(p, limit) {
+    return playerTeams(p).filter(function (k) { return !team(k).nt; })
+      .map(function (k) { return team(k); })
+      .sort(function (a, b) { return tier(b.k) - tier(a.k); })
+      .slice(0, limit || 2).map(function (t) { return t.n; }).join(', ');
+  }
+
+  /* A player's nationality codes: recorded nation, or capped by that national side. */
+  var NAT_OF_NAME = null;
+  function natCodes(p) {
+    if (!NAT_OF_NAME) {
+      NAT_OF_NAME = {};
+      NATS.forEach(function (n) { n[2].forEach(function (name) { NAT_OF_NAME[name] = n[1]; }); });
+    }
+    var out = [];
+    var own = NAT_OF_NAME[nation(p)];
+    if (own) out.push(own);
+    NATS.forEach(function (n) {
+      if (n[3] && n[1] !== own) { var t = team(n[3]); if (t && t._set.has(p)) out.push(n[1]); }
+    });
+    return out;
   }
 
   function setMembers(s) {
@@ -201,13 +448,18 @@
     if (!A) return [];
     if (s.t === 'club') return A._list.slice();
     if (s.t === 'gk') return A._list.filter(function (p) { return position(p) === 'G'; });
-    if (s.t === 'nat') {
-      var nat = NAT_BY_CODE[s.b];
-      return nat ? A._list.filter(function (p) { return isNat(p, nat); }) : [];
-    }
+    if (s.t === 'nat') return A._list.filter(function (p) { return natCodes(p).indexOf(s.b) >= 0; });
+    if (s.t === 'np') return A._list.filter(function (p) { return position(p) === s.c && natCodes(p).indexOf(s.b) >= 0; });
+    if (s.t === 'pos') return A._list.filter(function (p) { return position(p) === s.b; });
+    if (s.t === 'dec') return A._list.filter(function (p) { return decade(p) === s.b; });
+    if (s.t === 'nd') return A._list.filter(function (p) { return decade(p) === s.c && natCodes(p).indexOf(s.b) >= 0; });
+    if (s.t === 'pd') return A._list.filter(function (p) { return position(p) === s.b && decade(p) === s.c; });
     var B = team(s.b);
     if (!B) return [];
-    return A._list.filter(function (p) { return B._set.has(p); });
+    var both = A._list.filter(function (p) { return B._set.has(p); });
+    if (s.t === 'bp') return both.filter(function (p) { return position(p) === s.c; });
+    if (s.t === 'bd') return both.filter(function (p) { return decade(p) === s.c; });
+    return both;
   }
 
   /* Where each answer sits in its own question's fame order: 0 for the least
@@ -232,18 +484,37 @@
 
   function boardText(b) {
     var name = teamName(b.a);
-    if (b.t === 'caps') return (NATION_WORD[b.a] || name) + ' caps';
-    if (b.t === 'goals') return 'League goals for ' + name;
-    return 'League appearances for ' + name;
+    var base = b.t === 'caps' ? (NATION_WORD[b.a] || name) + ' caps'
+      : b.t === 'intgoals' ? (NATION_WORD[b.a] || name) + ' goals'
+      : b.t === 'goals' ? 'League goals for ' + name : 'League appearances for ' + name;
+    return base + (b.f ? ',' + onlyWho(b.f) : '');
+  }
+
+  /* " defenders only", " players born in the 1980s only". */
+  function onlyWho(key) {
+    var k = key.split(':');
+    switch (k[0]) {
+      case 'pos': return ' ' + POS_WORD[k[1]][1] + ' only';
+      case 'dec': return ' players born in the ' + k[1] + 's only';
+      case 'nat': return ' ' + NAT_BY_CODE[k[1]][0] + ' players only';
+      case 'np': return ' ' + NAT_BY_CODE[k[1]][0] + ' ' + POS_WORD[k[2]][1] + ' only';
+      case 'pd': return ' ' + POS_WORD[k[1]][1] + ' born in the ' + k[2] + 's only';
+      case 'also': return ' ' + alsoWho(k[1], true) + ' only';
+      case 'ap': return ' ' + POS_WORD[k[2]][1] + ' who also played for ' + teamName(k[1]) + ' only';
+      case 'ad': return team(k[1]) && team(k[1]).nt
+        ? ' ' + alsoWho(k[1], true) + ' born in the ' + k[2] + 's only'
+        : ' players born in the ' + k[2] + 's who also played for ' + teamName(k[1]) + ' only';
+      default: return '';
+    }
   }
 
   function boardValue(b, p) {
     var t = team(b.a);
     if (!t) return { kind: 'none' };
-    if (!t._set.has(p)) return { kind: 'never' };
+    if (!t._set.has(p) || (b.f && !inFilter(b.f, p))) return { kind: 'never' };
     var f = t._former.get(p);
     if (!f) return { kind: 'unknown' };
-    var v = b.t === 'goals' ? f.goals : f.apps;
+    var v = b.t === 'goals' || b.t === 'intgoals' ? f.goals : f.apps;
     if (v === null || v === undefined || v < 0) return { kind: 'unknown' };
     return { kind: 'value', value: v };
   }
@@ -257,9 +528,13 @@
     if (kinds[kind]) return kinds[kind];
     var list = [];
     if (kind === 'player') {
+      var named = {};
+      players().forEach(function (n) { var k = norm(n); named[k] = (named[k] || 0) + 1; });
       players().forEach(function (n, i) {
-        var y = birth(i), c = nation(i);
-        list.push({ id: i, label: n, sub: (y ? 'b. ' + y : '') + (y && c ? ' \u00b7 ' : '') + c, key: norm(n), fame: fame(i) });
+        var y = birth(i), c = nation(i), key = norm(n);
+        /* A shared name (two Netos) shows a club too, or the two rows look the same. */
+        var sub = [POS_LABEL[position(i)], c, y ? 'b. ' + y : '', named[key] > 1 ? clubHint(i, 1) : ''].filter(Boolean).join(' \u00b7 ');
+        list.push({ id: i, label: n, sub: sub, key: key, fame: fame(i) });
       });
     } else {
       var raw = kind === 'club' ? DB.clubs : kind === 'manager' ? DB.managers : DB.nations;
@@ -359,6 +634,9 @@
     DB = db;
     SETS = sets;
     allSets = null;
+    ranked = null;
+    playerTeamsIdx = null;
+    natCache = null;
     names = null;
     teamIndex = null;
     kinds = {};
@@ -378,7 +656,14 @@
     teamName: teamName,
     teamKeys: teamKeys,
     sets: sets,
-    boards: function () { return SETS.boards; },
+    boards: function () { var r = buildRanked(); return r.boards.length ? r.boards : SETS.boards; },
+    /* Hand-written Top-10 boards, then the ones worked out from the squads. */
+    lists: function () { return (g.FA_LISTS || []).concat(buildRanked().lists); },
+    setWeight: setWeight,
+    boardWeight: boardWeight,
+    weightOf: weightOf,
+    clubHint: clubHint,
+    playerTeams: playerTeams,
     setText: setText,
     setMembers: setMembers,
     fameRanks: fameRanks,

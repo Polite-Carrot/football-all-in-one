@@ -8,25 +8,29 @@
   var START = 501;
   var MAX_NAMES = 15;
   var MAX_SCORE = 180;
+  /* Checking out is landing anywhere from 0 down to -10. */
+  var UNDER = 10;
 
   Games.register({
     id: '501',
     name: '501',
     short: '501',
     color: '#ff4d5e',
-    tagline: 'Football darts. Check out on zero.',
+    tagline: 'Football darts. Check out on zero, give or take ten.',
     icon: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><circle cx="12" cy="12" r="5.5"/><circle cx="12" cy="12" r="1.6" class="fill"/><path d="M13.2 10.8L20.5 3.5M18 3.2l2.6.3.3 2.6"/></svg>',
     rules: [
       'You start on 501. Name a player and his number on today\u2019s board comes off.',
       'Over 180 in one name is a bust: it counts as a dart but scores nothing.',
-      'Going below zero is a bust too. Someone who doesn\u2019t fit the board scores nothing.',
-      'Check out on exactly zero in the fewest names. You have ' + MAX_NAMES + '.'
+      'Going more than 10 below zero is a bust too. Someone who doesn\u2019t fit the board scores nothing.',
+      'Check out anywhere from 0 to \u221210, in the fewest names. You have ' + MAX_NAMES + '.'
     ],
     better: 'low',
 
     start: function (ctx) {
-      var boards = Footy.boards();
-      var bd = boards[ctx.choose(boards.length)];
+      var saved = ctx.saved;
+      var allBoards = Footy.boards();
+      var bd = saved && allBoards.filter(function (b) { return b.id === saved.id; })[0];
+      if (!bd) { saved = null; bd = ctx.pick(allBoards, function (b) { return b.id; }, Footy.boardWeight); }
       var left = START;
       var throws = [];
       var used = new Set();
@@ -35,7 +39,7 @@
 
       var root = UI.el('div', 'd5', ctx.root);
       Games.questionCard(root, 'Today\u2019s board', Footy.boardText(bd),
-        bd.t === 'caps' ? 'Former internationals only.' : 'Past and present players. League games only, all spells added up.');
+        bd.t === 'caps' || bd.t === 'intgoals' ? 'Former internationals only.' : 'Past and present players. League games only, all spells added up.');
 
       var top = UI.el('div', 'd5__top', root);
       var led = UI.el('div', 'led', top);
@@ -55,8 +59,21 @@
       var giveUp = UI.el('button', 'btn btn--quiet btn--small', root, 'Give up');
       giveUp.type = 'button';
       giveUp.addEventListener('click', function () { end(false); });
+      if (saved) restore(saved);
       ctx.setMeta('Need ' + left);
       setTimeout(box.focus, 350);
+
+      function restore(s) {
+        (s.throws || []).forEach(function (t) {
+          throws.push(t);
+          if (t.id !== undefined) used.add(t.id);
+          if (t.kind === 'hit') left -= t.value;
+          row(t.name, t.kind === 'miss' ? (t.note || '\u2013') : t.kind === 'bust' ? String(t.value) : '\u2212' + t.value,
+            t.kind === 'bust' ? 'BUST' : String(left), t.kind === 'hit' && t.value === 0 ? 'miss' : t.kind);
+        });
+        ledNum.textContent = String(left);
+        dartsNum.textContent = String(throws.length);
+      }
 
       function row(name, val, rem, kind) {
         var li = UI.el('li', 'chalk__row is-' + kind, chalk);
@@ -78,13 +95,14 @@
         }
         ctx.moved();
         used.add(p);
-        var t = { name: entry.label, kind: 'hit', value: 0 };
+        var t = { name: entry.label, id: p, kind: 'hit', value: 0 };
         if (v.kind === 'never' || v.kind === 'none') {
           t.kind = 'miss';
-          row(entry.label, bd.t === 'caps' ? 'never capped' : 'not ' + who, String(left), 'miss');
+          t.note = Footy.team(bd.a) && Footy.team(bd.a)._set.has(p) ? 'not on this board' : bd.t === 'caps' || bd.t === 'intgoals' ? 'never capped' : 'not ' + who;
+          row(entry.label, t.note, String(left), 'miss');
           g.Sfx.play('bad');
           g.Sfx.haptic('warning');
-        } else if (v.value > MAX_SCORE || v.value > left) {
+        } else if (v.value > MAX_SCORE || v.value > left + UNDER) {
           t.kind = 'bust';
           t.value = v.value;
           row(entry.label, String(v.value), 'BUST', 'bust');
@@ -102,8 +120,8 @@
         }
         throws.push(t);
         dartsNum.textContent = String(throws.length);
-        ctx.setMeta(left === 0 ? 'Checked out' : 'Need ' + left);
-        if (left === 0) { end(true); return; }
+        ctx.setMeta(left <= 0 ? 'Checked out' : 'Need ' + left);
+        if (left <= 0) { end(true); return; }
         if (throws.length >= MAX_NAMES) end(false);
       }
 
@@ -120,11 +138,11 @@
         }
         ctx.finish({
           score: checked ? n : null,
-          /* Versus: any checkout beats none, fewer names is better; without one, less left is better. */
-          vs: checked ? 1000 - n : -left,
+          /* Versus: any checkout beats none, fewer names is better, then nearer zero; without one, less left is better. */
+          vs: checked ? 1000 - n + (UNDER + left) / 100 : -left,
           vsDisplay: checked ? null : left + ' left',
-          display: checked ? UI.plural(n, 'name') : 'No checkout',
-          headline: checked ? (n <= 3 ? 'GAME SHOT!' : n <= 5 ? 'Checked out!' : 'Got there') : 'Bust night',
+          display: checked ? UI.plural(n, 'name') + (left < 0 ? ' (' + left + ')' : '') : 'No checkout',
+          headline: checked ? (n <= 3 && left === 0 ? 'GAME SHOT!' : n <= 5 ? 'Checked out!' : 'Got there') : 'Bust night',
           sub: Footy.boardText(bd) + (checked ? '' : ' \u00b7 ' + left + ' left'),
           perfect: checked && n <= 3,
           detail: function (parent) {
@@ -145,7 +163,8 @@
 
       return {
         quit: function () { if (!over) end(false); },
-        stop: function () { over = true; }
+        stop: function () { over = true; },
+        snapshot: function () { return over ? null : { id: bd.id, throws: throws.slice() }; }
       };
     }
   });

@@ -8,6 +8,7 @@
   var UI = g.UI, Games = g.Games, Footy = g.Footy;
   var QUESTIONS = 7;
   var SECONDS = 25;
+  var LIVES = 3;
 
   /* Fame rank (0 obscure .. 1 famous) to metres: 6 m to 88 m. */
   function distance(r) {
@@ -37,49 +38,39 @@
     '<g class="mark"><text class="mark__text" x="34" y="0" text-anchor="middle"></text></g>' +
     '<circle class="ball" cx="34" cy="86" r="1.5" fill="#fff" stroke="#111" stroke-width=".3"/></svg>';
 
-  /* Big clubs come up more than mid-table ones; derbies get a boost. */
-  var BIG = { arsenal: 1, chelsea: 1, liverpool: 1, manutd: 1, mancity: 1, spurs: 1, newcastle: 1, everton: 1, westham: 1, astonvilla: 1,
-    celtic: 1, rangers: 1, realmadrid: 1, barcelona: 1, atletico: 1, bayern: 1, dortmund: 1, juventus: 1, milan: 1, inter: 1, psg: 1, ajax: 1 };
-  var SEEN_KEY = 'footballaio.longshots.seen.v1';
-
-  function weight(s) {
-    var w = 1;
-    [s.a, s.b].forEach(function (k) {
-      if (!k) return;
-      var t = Footy.team(k);
-      w *= BIG[k] ? 4 : t && t.nt ? 2 : 1;
-    });
-    if (s.t === 'both' && Footy.setText(s).indexOf(':') > 0) w *= 3;
-    return w;
-  }
-
-  function loadSeen() {
-    try { return JSON.parse(g.Store.read(SEEN_KEY) || '[]'); } catch (e) { return []; }
-  }
-
-  /* A balanced round: a couple of each kind of question, never two alike.
-     Free play skips questions seen in the last few hundred. */
-  function chooseQuestions(rand, avoid) {
+  /* A balanced round: a mix of kinds of question, never the same club twice.
+     pick(pool, part, accept) is ctx.pick bound to set ids and weights. */
+  var KINDS = {
+    club: ['club', 'pos', 'dec', 'pd'],
+    both: ['both', 'bp', 'bd'],
+    nat: ['nat', 'np', 'nd'],
+    nt: ['nt'],
+    gk: ['gk']
+  };
+  function chooseQuestions(pick) {
     var sets = Footy.sets();
-    var byType = { club: [], both: [], nt: [], nat: [], gk: [] };
-    sets.forEach(function (s) { if (byType[s.t] && !avoid[s.id]) byType[s.t].push(s); });
+    var byKind = {};
+    Object.keys(KINDS).forEach(function (k) {
+      byKind[k] = sets.filter(function (s) { return KINDS[k].indexOf(s.t) >= 0; });
+    });
     var plan = ['club', 'both', 'nat', 'nt', 'gk', 'both', 'nat'];
     var used = {};
     var picks = [];
-    plan.forEach(function (t) {
-      var pool = byType[t].length ? byType[t] : sets;
-      /* Weighted shuffle: a bigger weight tends to sort earlier. */
-      var options = pool.map(function (s) { return { s: s, k: Math.pow(rand(), 1 / weight(s)) }; })
-        .sort(function (x, y) { return y.k - x.k; });
-      for (var i = 0; i < options.length; i++) {
-        var s = options[i].s;
-        var clubs = [s.a, s.b].filter(function (k) { var t = k && Footy.team(k); return t && !t.nt; });
-        if (used[s.id] || clubs.some(function (c) { return used['c:' + c]; })) continue;
-        used[s.id] = 1;
-        clubs.forEach(function (c) { used['c:' + c] = 1; });
-        picks.push(s);
-        return;
-      }
+    var times = {}, of = {};
+    plan.forEach(function (k) { of[k] = (of[k] || 0) + 1; });
+    function clubsOf(s) {
+      return [s.a, s.b].filter(function (k) { var t = typeof k === 'string' && Footy.team(k); return t && !t.nt; });
+    }
+    plan.forEach(function (kind) {
+      var pool = byKind[kind].length ? byKind[kind] : sets;
+      var nth = times[kind] = (times[kind] === undefined ? 0 : times[kind] + 1);
+      var s = pick(pool, kind + '#' + nth + '/' + of[kind], function (x) {
+        return !used[x.id] && !clubsOf(x).some(function (c) { return used['c:' + c]; });
+      });
+      if (!s) return;
+      used[s.id] = 1;
+      clubsOf(s).forEach(function (c) { used['c:' + c] = 1; });
+      picks.push(s);
     });
     return picks.slice(0, QUESTIONS);
   }
@@ -92,10 +83,11 @@
     tagline: 'The rarer the answer, the further out.',
     icon: '<svg viewBox="0 0 24 24"><path d="M6 3.5h12v4H6z"/><circle cx="7" cy="19" r="2.6"/><path d="M8.6 16.8C10 12 12 9.5 12 7.5" stroke-dasharray="1.6 1.8"/></svg>',
     rules: [
-      'Seven questions, 25 seconds each, one answer each.',
+      'Seven questions, 25 seconds each, one goal each.',
       'A right answer is a goal. The rarer the answer, the further out you scored it.',
       'The household name is a 6 m tap-in; the forgotten squad player goes in from 88 m.',
-      'A wrong name is a shot wide. Your score is your total distance.'
+      'Three lives per question: a wrong name costs one. Lose all three and it\u2019s wide.',
+      'Your score is your total distance.'
     ],
     better: 'high',
     distance: distance,
@@ -103,11 +95,22 @@
     chooseQuestions: chooseQuestions,
 
     start: function (ctx) {
-      var seen = loadSeen();
-      var avoid = {};
-      if (ctx.mode === 'practice') seen.forEach(function (id) { avoid[id] = 1; });
-      var questions = chooseQuestions(ctx.rand, avoid);
-      try { g.Store.write(SEEN_KEY, JSON.stringify(seen.concat(questions.map(function (q) { return q.id; })).slice(-350))); } catch (e) { /* not kept */ }
+      var saved = ctx.saved;
+      var questions = null;
+      if (saved && saved.ids) {
+        var byId = {};
+        Footy.sets().forEach(function (s) { byId[s.id] = s; });
+        questions = saved.ids.map(function (id) { return byId[id]; });
+        if (questions.some(function (q) { return !q; })) { questions = null; saved = null; }
+      }
+      if (!questions) {
+        questions = chooseQuestions(function (pool, part, accept) {
+          return ctx.pick(pool, function (s) { return s.id; }, Footy.setWeight, part, accept);
+        });
+      }
+      var lives = LIVES;
+      var tried = [];
+      var missed = [];
       var shots = [];
       var qi = -1;
       var over = false;
@@ -119,6 +122,12 @@
       var count = UI.el('span', 'ls__count', head, '');
       var ring = UI.ring(head, 'ls__ring');
       var qText = UI.el('h2', 'ls__q', root, '');
+      var livesEl = UI.el('div', 'lives ls__lives', root);
+      var balls = [];
+      for (var li = 0; li < LIVES; li++) {
+        balls.push(UI.svg('<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 7l4 3-1.5 4.5h-5L8 10z"/></svg>', 'life', livesEl));
+      }
+      var misses = UI.el('div', 'chips ls__misses', root);
       var box = UI.searchBox({ parent: root, kind: 'player', placeholder: 'Name a player\u2026', onPick: shoot });
       var pitchWrap = UI.el('div', 'pitch', root);
       pitchWrap.innerHTML = PITCH;
@@ -136,12 +145,21 @@
       next.hidden = true;
       next.addEventListener('click', advance);
 
-      advance();
+      if (saved) {
+        shots = (saved.shots || []).slice();
+        totalNum.textContent = total() + 'm';
+        /* Answered and waiting on "Next": carry on from the next question. */
+        qi = (saved.done ? saved.qi : saved.qi - 1);
+        advance(saved.done ? null : saved);
+      } else {
+        advance();
+      }
 
       function total() { return shots.reduce(function (s, x) { return s + x.m; }, 0); }
 
-      function advance() {
+      function advance(resume) {
         if (over) return;
+        if (resume && resume.type) resume = null;
         qi += 1;
         next.hidden = true;
         if (qi >= questions.length) { end(); return; }
@@ -157,6 +175,18 @@
         trail.setAttribute('d', '');
         markText.textContent = '';
         place(ball, 34, 86);
+        lives = LIVES;
+        tried = [];
+        missed = [];
+        balls.forEach(function (b) { b.classList.remove('is-lost'); });
+        UI.clear(misses);
+        if (resume) {
+          lives = Math.max(1, Math.min(LIVES, resume.lives));
+          tried = (resume.tried || []).slice();
+          missed = (resume.missed || []).slice();
+          for (var k = lives; k < LIVES; k++) balls[k].classList.add('is-lost');
+          (resume.missed || []).forEach(function (label) { UI.el('span', 'chip chip--bad', misses, label); });
+        }
         box.setDisabled(false);
         box.focus();
         waiting = true;
@@ -167,13 +197,28 @@
           if (whole && left <= 5 && left > 0) g.Sfx.play('tick');
         }, function () { if (waiting) result(null, 'time'); });
         timer.start();
+        if (resume && resume.left > 0 && resume.left < SECONDS) timer.add(resume.left - SECONDS);
       }
 
       function shoot(entry) {
         if (!waiting) return;
         var q = questions[qi];
-        if (q.inSet.has(entry.id)) result(entry, 'goal');
-        else result(entry, 'wide');
+        if (q.inSet.has(entry.id)) { result(entry, 'goal'); return; }
+        if (tried.indexOf(entry.id) >= 0) { UI.toast('Already tried'); return; }
+        ctx.moved();
+        tried.push(entry.id);
+        missed.push(entry.label);
+        lives -= 1;
+        balls[lives].classList.add('is-lost');
+        UI.el('span', 'chip chip--bad', misses, entry.label);
+        if (lives > 0) {
+          UI.pulse(qText, 'is-shake');
+          g.Sfx.play('bad');
+          g.Sfx.haptic('warning');
+          box.focus();
+          return;
+        }
+        result(entry, 'wide');
       }
 
       function place(node, x, y) { node.setAttribute('cx', x.toFixed(2)); node.setAttribute('cy', y.toFixed(2)); }
@@ -200,7 +245,7 @@
           } else {
             verdict.innerHTML = '';
             UI.el('b', null, verdict, 'Wide!');
-            UI.el('span', null, verdict, entry.label + ' doesn\u2019t fit');
+            UI.el('span', null, verdict, 'Three misses \u2014 out of lives');
             verdict.className = 'ls__verdict is-on is-miss';
           }
         }
@@ -287,7 +332,12 @@
           while (shots.length < questions.length) shots.push({ q: '', name: '\u2014', m: 0, how: 'time' });
           end();
         },
-        stop: function () { over = true; if (timer) timer.stop(); }
+        stop: function () { over = true; if (timer) timer.stop(); },
+        snapshot: function () {
+          if (over) return null;
+          return { ids: questions.map(function (q) { return q.id; }), qi: qi, done: !waiting, shots: shots.slice(),
+            lives: lives, tried: tried.slice(), missed: missed.slice(), left: waiting && timer ? timer.left() : 0 };
+        }
       };
     }
   });

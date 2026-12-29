@@ -67,5 +67,36 @@
     return order[((n % size) + size) % size];
   }
 
-  g.Daily = { key: key, shift: shift, streak: streak, number: number, hash: hash, rng: rng, shuffle: shuffle, pick: pick };
+  /* A pool's fixed daily order, the same on every phone: ordered by a hash of
+     each question's id, so adding questions (a data update) slots them in
+     without reshuffling the rest. Weighted, so big-club questions come first. */
+  var orders = {};
+  function order(pool, salt, idOf, weightOf) {
+    var cached = orders[salt];
+    if (cached && cached.pool === pool) return cached.list;
+    var keyed = pool.map(function (item) {
+      var u = (hash(salt + ':' + idOf(item)) + 0.5) / 4294967296;
+      var w = weightOf ? Math.max(0.01, weightOf(item)) : 1;
+      return { item: item, k: -Math.log(u) / w };
+    });
+    keyed.sort(function (a, b) { return a.k - b.k; });
+    var list = keyed.map(function (x) { return x.item; });
+    orders[salt] = { pool: pool, list: list };
+    return list;
+  }
+
+  /* The question for daily slot `slot` (the day number). `skip(item)` passes
+     over anything this phone has already had as a daily. */
+  function walk(pool, salt, slot, idOf, weightOf, skip) {
+    var list = order(pool, salt, idOf, weightOf);
+    if (!list.length) return null;
+    var start = ((slot % list.length) + list.length) % list.length;
+    for (var i = 0; i < list.length; i++) {
+      var item = list[(start + i) % list.length];
+      if (!skip || !skip(item)) return item;
+    }
+    return null;
+  }
+
+  g.Daily = { key: key, shift: shift, streak: streak, number: number, hash: hash, rng: rng, shuffle: shuffle, pick: pick, order: order, walk: walk };
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -37,15 +37,16 @@
     better: 'high',
 
     start: function (ctx) {
-      var pool = g.FA_LISTS.filter(function (d) { return !d.unranked && uniqueSlots(d).length >= 2; });
-      var idx = ctx.choose(pool.length);
-      if (ctx.mode === 'daily') {
-        var tenable = g.FA_LISTS[g.Daily.pick(g.FA_LISTS.length, 'tenable', ctx.date)];
-        if (pool[idx].id === tenable.id) idx = (idx + 1) % pool.length;
+      var saved = ctx.saved;
+      var lists = g.Footy.lists();
+      var def = saved && lists.filter(function (d) { return d.id === saved.id; })[0];
+      if (!def) {
+        saved = null;
+        def = ctx.pick(lists, function (d) { return d.id; }, function (d) { return d.weight || 120; }, '',
+          function (d) { return !d.unranked && uniqueSlots(d).length >= 2; });
       }
-      var def = pool[idx];
       var options = g.Daily.shuffle(uniqueSlots(def), ctx.rand);
-      var killers = options.slice(0, ctx.rand() < 0.4 ? 2 : 1);
+      var killers = saved ? saved.killers : options.slice(0, ctx.rand() < 0.4 ? 2 : 1);
       var safe = 10 - killers.length;
       var found = new Set();
       var wrong = [];
@@ -80,6 +81,16 @@
       var board = Games.board(root, def, { killers: killers });
       var wrongEl = UI.el('div', 'chips', root);
       ctx.setMeta(SECONDS + 's');
+      var startAt = SECONDS;
+      if (saved) {
+        (saved.found || []).forEach(function (i) { if (def.a[i]) { found.add(i); board.reveal(i, 'hit'); } });
+        (saved.wrong || []).forEach(function (label) { wrong.push(label); UI.el('span', 'chip chip--bad', wrongEl, label); });
+        tallyNum.textContent = String(found.size);
+        startAt = Math.max(1, Math.min(SECONDS, saved.left || SECONDS));
+        ring.set(startAt, SECONDS);
+        ctx.setMeta(Math.ceil(startAt) + 's');
+        go.textContent = 'Carry on \u00b7 ' + Math.ceil(startAt) + 's left';
+      }
 
       go.addEventListener('click', function () {
         go.hidden = true;
@@ -87,6 +98,7 @@
         box.setDisabled(false);
         box.focus();
         live = true;
+        ctx.moved();
         g.Sfx.play('whistle');
         g.Sfx.haptic('medium');
         timer = UI.countdown(SECONDS, function (left, all, whole) {
@@ -95,6 +107,7 @@
           if (whole && left <= 10 && left > 0) g.Sfx.play('tick');
         }, function () { ctx.moved(); end('time'); });
         timer.start();
+        if (startAt < SECONDS) timer.add(startAt - SECONDS);
       });
 
       function answer(entry) {
@@ -163,7 +176,12 @@
 
       return {
         quit: function () { if (!over) end('time'); },
-        stop: function () { over = true; if (timer) timer.stop(); }
+        stop: function () { over = true; if (timer) timer.stop(); },
+        snapshot: function () {
+          if (over) return null;
+          return { id: def.id, killers: killers.slice(), found: Array.from(found), wrong: wrong.slice(),
+            left: live && timer ? timer.left() : startAt };
+        }
       };
     }
   });

@@ -63,8 +63,10 @@
     };
   }
 
-  /* Which board answer (if any) a picked search entry is. */
+  /* Which board answer (if any) a picked search entry is. Boards worked out
+     from the squads know their players, so the right Neto is the only Neto. */
   function matchAnswer(def, entry) {
+    if (def.ids) return def.ids.indexOf(entry.id);
     for (var i = 0; i < def.a.length; i++) {
       if (g.Footy.same(def.type, entry, def.a[i][1])) return i;
     }

@@ -81,6 +81,57 @@
     return day ? day[gameId] : null;
   }
 
+  /* ───────── rounds in progress ─────────
+     A round left part-way (back button, closed app, phone call) is kept here
+     and picked up where it was. Dailies belong to their day; free play keeps
+     until it is finished. Versus matches are not kept. */
+  var ROUNDS_KEY = 'footballaio.rounds.v1';
+
+  function readRounds() {
+    try { var v = JSON.parse(window.Store.read(ROUNDS_KEY) || '{}'); return v && typeof v === 'object' ? v : {}; } catch (e) { return {}; }
+  }
+
+  function savedRound(gameId, mode) {
+    var r = readRounds()[gameId + ':' + mode];
+    if (!r || (mode === 'daily' && r.day !== todayKey())) return null;
+    return r;
+  }
+
+  function storeRound(gameId, mode, day, snapshot) {
+    var all = readRounds();
+    all[gameId + ':' + mode] = { day: day, at: Date.now(), s: snapshot };
+    window.Store.write(ROUNDS_KEY, JSON.stringify(all));
+  }
+
+  function dropRound(gameId, mode) {
+    var all = readRounds();
+    if (!all[gameId + ':' + mode]) return;
+    delete all[gameId + ':' + mode];
+    window.Store.write(ROUNDS_KEY, JSON.stringify(all));
+  }
+
+  function persistRound() {
+    if (!state.playing || state.finished || state.vs || !state.moved || !state.round || !state.round.snapshot) return;
+    var s = state.round.snapshot();
+    if (s) storeRound(state.gameId, state.mode, state.dayKey, s);
+  }
+
+  /* A daily left unfinished when its day ended still counts as played, as before. */
+  function closeStaleDailies() {
+    var all = readRounds(), today = todayKey(), changed = false;
+    Object.keys(all).forEach(function (k) {
+      var part = k.split(':');
+      if (part[1] !== 'daily' || all[k].day === today) return;
+      var day = progress.daily[all[k].day] = progress.daily[all[k].day] || {};
+      if (!day[part[0]]) day[part[0]] = { s: null, d: 'Unfinished' };
+      delete all[k];
+      changed = true;
+    });
+    if (!changed) return;
+    window.Store.write(ROUNDS_KEY, JSON.stringify(all));
+    saveProgress();
+  }
+
   function statsFor(gameId) {
     return progress.stats[gameId] || (progress.stats[gameId] = { played: 0, best: null, bestText: '', perfect: 0 });
   }
@@ -162,7 +213,7 @@
       var body = UI.el('span', 'game__body', b);
       UI.el('span', 'game__name', body, game.name);
       UI.el('span', 'game__tag', body, game.tagline);
-      UI.el('span', 'game__status ' + (entry ? 'is-done' : 'is-new'), b, entry ? entry.d : 'Play');
+      UI.el('span', 'game__status ' + (entry ? 'is-done' : 'is-new'), b, entry ? entry.d : savedRound(game.id, 'daily') ? 'Continue' : 'Play');
       b.addEventListener('click', function () { Sfx.unlock(); Sfx.play('tap'); openLobby(game.id); });
     });
     var total = Games.list.length;
@@ -206,20 +257,22 @@
 
     var now = today();
     var entry = dailyEntry(game.id);
+    var going = !entry && savedRound(game.id, 'daily');
     var daily = UI.el('div', 'card daily', root);
     var text = UI.el('div', 'daily__text', daily);
     UI.el('span', 'kicker', text, 'Daily #' + Daily.number(now) + ' \u00b7 ' + now.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }));
-    UI.el('b', null, text, entry ? 'Today\u2019s done' : 'Today\u2019s challenge');
-    UI.el('span', null, text, entry ? 'Back tomorrow for a new one, or play a random round in Free play.' : 'Same for everyone, one go. It counts once you answer.');
+    UI.el('b', null, text, entry ? 'Today\u2019s done' : going ? 'In progress' : 'Today\u2019s challenge');
+    UI.el('span', null, text, entry ? 'Back tomorrow for a new one, or play a random round in Free play.'
+      : going ? 'Pick up where you left off.' : 'Same for everyone, one go. Leave any time and carry on later.');
     if (entry) {
       UI.el('span', 'daily__score', daily, entry.d);
     } else {
-      var play = UI.el('button', 'btn btn--primary', daily, 'Play');
+      var play = UI.el('button', 'btn btn--primary', daily, going ? 'Continue' : 'Play');
       play.type = 'button';
       play.addEventListener('click', function () { startRound(game.id, 'daily'); });
     }
 
-    var practice = UI.el('button', 'btn btn--ghost btn--wide', root, 'Free play \u00b7 random round');
+    var practice = UI.el('button', 'btn btn--ghost btn--wide', root, savedRound(game.id, 'practice') ? 'Continue free play' : 'Free play \u00b7 random round');
     practice.type = 'button';
     practice.addEventListener('click', function () { startRound(game.id, 'practice'); });
 
@@ -250,11 +303,13 @@
     var now = today();
     var key = Daily.key(now);
     var vs = mode === 'versus' ? state.vs : null;
+    var resume = vs ? null : savedRound(id, mode);
     state.gameId = id;
     state.mode = mode;
+    state.dayKey = resume ? resume.day : key;
     state.playing = true;
     state.finished = false;
-    state.moved = false;
+    state.moved = !!resume;
     state.result = null;
 
     var screen = $('screen-game');
@@ -275,6 +330,8 @@
       mode: mode,
       date: now,
       number: Daily.number(now),
+      /* A round picked up where it was left: the game's own snapshot. */
+      saved: resume ? resume.s : null,
       /* Versus: both players share a seed and replay the first player's picks, so they get the same questions. */
       rand: vs ? Daily.rng(vs.seed) : mode === 'daily' ? Daily.rng(id + ':' + key) : Math.random,
       choose: function (n) {
@@ -287,16 +344,35 @@
         return vs.choices[i];
       },
       setMeta: function (text) { $('game-meta').textContent = text; },
-      /* A daily counts from the first answer: leaving after that, or closing the app, keeps it as played.
-         Leave before answering and it stays open. */
+      /* One question from a big pool. Daily: the shared order, never one this
+         phone has had as a daily before. Free play: weighted, skipping recent
+         ones. Versus: the same pick on both phones. `part` names one of
+         several picks in a round; `accept` can turn an item down. */
+      pick: function (pool, idOf, weightOf, part, accept, strict) {
+        part = part || '';
+        var ok = function (item) { return !accept || accept(item); };
+        if (mode === 'daily') return dailyPick(id, key, now, pool, idOf, weightOf, part, ok, strict);
+        if (vs) {
+          var ordered = Daily.order(pool, 'vs:' + id + ':' + part, idOf, weightOf);
+          var top = Math.max(1, Math.ceil(ordered.length / 3));
+          var at = ctx.choose(top);
+          for (var n = 0; n < ordered.length; n++) {
+            var cand = ordered[(at + n) % ordered.length];
+            if (ok(cand)) return cand;
+          }
+          return ordered[at];
+        }
+        return freePick(id, pool, idOf, weightOf, ok);
+      },
+      /* Called on every move. The round is kept from the first one, so it
+         can be finished later; a daily left before any move stays untouched. */
       moved: function () {
-        if (state.moved || !state.playing) return;
+        if (!state.playing || state.finished) return;
         state.moved = true;
-        if (mode !== 'daily') return;
-        (progress.daily[key] = progress.daily[key] || {})[id] = { s: null, d: 'Unfinished' };
-        saveProgress();
+        setTimeout(persistRound, 0);
       },
       finish: function (result) {
+        if (!vs) dropRound(id, mode);
         if (vs) finishVsTurn(game, result);
         else finishRound(game, mode, key, result);
       }
@@ -316,6 +392,67 @@
     var pick = options[Math.floor(Math.random() * options.length)];
     progress.recent[id] = recent.concat([pick]).slice(-60);
     return pick;
+  }
+
+  /* Every daily question this phone has had, as short hashes, kept apart from
+     progress so "Reset progress" cannot bring old dailies back round. */
+  var DAILY_SEEN_KEY = 'footballaio.dailyseen.v1';
+  var FREE_SEEN_KEY = 'footballaio.freeseen.v1';
+
+  function readJson(k) {
+    try { var v = JSON.parse(window.Store.read(k) || 'null'); return v && typeof v === 'object' ? v : {}; } catch (e) { return {}; }
+  }
+
+  function short(id) { return Daily.hash(String(id)).toString(36); }
+
+  /* strict: null rather than a repeat once this phone has had every one. */
+  function dailyPick(game, day, date, pool, idOf, weightOf, part, ok, strict) {
+    var all = readJson(DAILY_SEEN_KEY);
+    var mine = all[game] || (all[game] = { seen: [], day: '', today: {} });
+    if (mine.day !== day) { mine.day = day; mine.today = {}; }
+    /* Reopened today: the same question again. */
+    var kept = mine.today[part];
+    if (kept) {
+      for (var i = 0; i < pool.length; i++) if (short(idOf(pool[i])) === kept && ok(pool[i])) return pool[i];
+    }
+    var seen = new Set(mine.seen);
+    var taken = new Set(Object.keys(mine.today).map(function (k) { return mine.today[k]; }));
+    /* "nat#1/2": the second of two picks a day from one order, so they take turns down it. */
+    var m = /^(.*)#(\d+)\/(\d+)$/.exec(part);
+    var salt = 'daily:' + game + ':' + (m ? m[1] : part);
+    var slot = m ? (Daily.number(date) - 1) * Number(m[3]) + Number(m[2]) : Daily.number(date) - 1;
+    var item = Daily.walk(pool, salt, slot, idOf, weightOf, function (x) {
+      var h = short(idOf(x));
+      return seen.has(h) || taken.has(h) || !ok(x);
+    });
+    if (!item && strict) return null;
+    /* Only once a pool is used up: the least bad repeat, still the same for everyone. */
+    if (!item) item = Daily.walk(pool, salt, slot, idOf, weightOf, function (x) { return !ok(x); });
+    if (!item) return null;
+    var h = short(idOf(item));
+    mine.today[part] = h;
+    mine.seen.push(h);
+    window.Store.write(DAILY_SEEN_KEY, JSON.stringify(all));
+    return item;
+  }
+
+  function freePick(game, pool, idOf, weightOf, ok) {
+    var all = readJson(FREE_SEEN_KEY);
+    var recent = new Set(all[game] || []);
+    var best = null, bestKey = -1, fallback = null;
+    for (var i = 0; i < pool.length; i++) {
+      var item = pool[i];
+      if (!ok(item)) continue;
+      var k = Math.pow(Math.random(), 1 / Math.max(0.01, weightOf ? weightOf(item) : 1));
+      if (!fallback || k > fallback.k) fallback = { item: item, k: k };
+      if (recent.has(short(idOf(item)))) continue;
+      if (k > bestKey) { bestKey = k; best = item; }
+    }
+    var chosen = best || (fallback && fallback.item);
+    if (!chosen) return null;
+    all[game] = (all[game] || []).concat([short(idOf(chosen))]).slice(-Math.min(600, Math.floor(pool.length * 0.8)));
+    window.Store.write(FREE_SEEN_KEY, JSON.stringify(all));
+    return chosen;
   }
 
   function finishRound(game, mode, key, result) {
@@ -350,6 +487,7 @@
   }
 
   function leaveRound() {
+    persistRound();
     if (state.round && state.round.stop) state.round.stop();
     state.round = null;
     state.playing = false;
@@ -365,22 +503,18 @@
     }
     var daily = state.mode === 'daily';
     $('quit-title').textContent = 'Leave this round?';
-    $('quit-line').textContent = daily && !state.moved
-      ? 'You haven\u2019t answered yet, so today\u2019s challenge stays open for later.'
+    $('quit-line').textContent = !state.moved
+      ? (daily ? 'You haven\u2019t answered yet, so today\u2019s challenge stays open for later.' : 'Nothing played yet, so nothing is kept.')
       : daily
-        ? 'Today\u2019s challenge is one go. If you leave now, it ends here and counts as played.'
-        : 'This free play round will be thrown away.';
-    $('quit-go').textContent = daily && state.moved ? 'End it here' : 'Leave';
+        ? 'Your progress is saved. Pick up where you left off any time today.'
+        : 'Your progress is saved. Pick up where you left off next time.';
+    $('quit-go').textContent = 'Leave';
     openModal('quit', 'quit-stay');
   }
 
   function confirmQuit() {
     $('quit').hidden = true;
     if (state.vs) { endMatch(); return; }
-    if (state.mode === 'daily' && state.moved && state.round && state.round.quit) {
-      state.round.quit();
-      return;
-    }
     leaveRound();
     history.back();
   }
@@ -1468,6 +1602,7 @@
       timer = setTimeout(function () {
         progress = freshProgress();
         saveProgress();
+        window.Store.write(ROUNDS_KEY, '{}');
         if (window.Reminders) window.Reminders.sync(doneDays());
         closeModal('reset-modal');
         renderHome();
@@ -1926,8 +2061,9 @@
       window.Reminders.sync(doneDays());
     }
     document.addEventListener('visibilitychange', function () {
-      if (document.visibilityState !== 'visible') return;
+      if (document.visibilityState !== 'visible') { persistRound(); return; }
       /* A new day may have started while the game sat in the background. */
+      closeStaleDailies();
       if (window.Reminders) window.Reminders.sync(doneDays());
       if (reminderFromSettings) finishReminderFromSettings();
       if (state.screen === 'home') renderHome();
@@ -1985,6 +2121,8 @@
     loadPrefs();
     applyPrefs();
     loadProgress();
+    closeStaleDailies();
+    window.addEventListener('pagehide', persistRound);
     maybeAskConsent();
     trackViewport();
     warnIfNotSaved();

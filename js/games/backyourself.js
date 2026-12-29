@@ -23,11 +23,14 @@
   function chooseCurated(ctx) {
     var all = g.FA_LADDERS.map(function (l, i) { return i; });
     if (ctx.mode === 'daily') {
-      var perCycle = Math.floor(all.length / CURATED);
-      var n = Daily.number(ctx.date) - 1;
-      var order = Daily.shuffle(all, Daily.rng('backyourself:' + Math.floor(n / perCycle)));
-      var k = ((n % perCycle) + perCycle) % perCycle;
-      return order.slice(k * CURATED, k * CURATED + CURATED);
+      /* A hand-written ladder is a daily once per phone; after that the dailies are all worked out from the squads. */
+      var out = [];
+      for (var c = 0; c < CURATED; c++) {
+        var hit = ctx.pick(all, function (i) { return g.FA_LADDERS[i].topic; }, null, 'c' + c, function (i) { return out.indexOf(i) < 0; }, true);
+        if (hit === null || hit === undefined) break;
+        out.push(hit);
+      }
+      return out;
     }
     var shuffled = Daily.shuffle(all, ctx.rand);
     /* Practice skips topics seen lately; versus must pick the same on both phones, so it cannot. */
@@ -135,7 +138,7 @@
 
   function generated(rand, count) {
     var F = g.Footy;
-    var clubs = F.teamKeys().map(F.team).filter(function (t) { return t && !t.nt && t.big; });
+    var clubs = F.teamKeys().map(F.team).filter(function (t) { return t && !t.nt && F.weightOf(t.k) >= 2; });
     var out = [], used = {};
     for (var tries = 0; out.length < count && tries < 80; tries++) {
       var c = pickFrom(clubs, rand);
@@ -170,12 +173,14 @@
     pickLadders: chooseLadders,
 
     start: function (ctx) {
-      var ladders = chooseLadders(ctx);
+      var saved = ctx.saved && Array.isArray(ctx.saved.ladders) && ctx.saved.ladders.length ? ctx.saved : null;
+      var ladders = saved ? saved.ladders : chooseLadders(ctx);
       var results = [];
       var li = -1, rung = 0;
       var over = false;
       var timer = null;
       var answering = false;
+      var phase = 'ask';
 
       var root = UI.el('div', 'by', ctx.root);
       var track = UI.el('div', 'by__track', root);
@@ -208,16 +213,52 @@
       UI.el('span', null, scoreEl, 'Banked');
       var scoreNum = UI.el('b', null, scoreEl, '0');
 
-      bank.addEventListener('click', function () { settle(rung); });
+      bank.addEventListener('click', function () { ctx.moved(); settle(rung); });
       back.addEventListener('click', function () {
+        ctx.moved();
         decide.hidden = true;
         g.Sfx.play('whistle');
         g.Sfx.haptic('medium');
         ask(rung + 1);
       });
-      next.addEventListener('click', nextLadder);
+      next.addEventListener('click', function () { ctx.moved(); nextLadder(); });
 
-      nextLadder();
+      if (saved) restore(saved);
+      else nextLadder();
+
+      function restore(s) {
+        results = (s.results || []).slice(0, ladders.length);
+        results.forEach(function (points, i) {
+          pips[i].classList.add(points ? 'is-won' : 'is-bust');
+          pips[i].textContent = String(points);
+        });
+        scoreNum.textContent = String(banked());
+        li = Math.min(s.li, ladders.length - 1);
+        if (s.phase === 'next' || results.length > li) {
+          li = results.length - 1;
+          topicName.textContent = 'Ladder ' + (li + 1) + ' \u00b7 ' + ladders[li].topic;
+          qText.textContent = 'Ladder ' + (li + 1) + ' done: ' + (results[li] ? '+' + results[li] : 'lost');
+          next.textContent = li + 1 >= ladders.length ? 'See your score' : 'Next ladder';
+          next.hidden = false;
+          phase = 'next';
+          ctx.setMeta(banked() + ' banked');
+          return;
+        }
+        pips.forEach(function (p, i) { p.classList.toggle('is-now', i === li); });
+        topicName.textContent = 'Ladder ' + (li + 1) + ' \u00b7 ' + ladders[li].topic;
+        for (var r = 0; r < s.rung; r++) rungEls[r].classList.add('is-won');
+        if (s.phase === 'decide') {
+          rung = s.rung;
+          rungEls[rung].classList.add('is-won');
+          qText.textContent = ladders[li].q[rung][0];
+          bank.textContent = 'Bank ' + UI.plural(rung + 1, 'point');
+          decide.hidden = false;
+          phase = 'decide';
+          ctx.setMeta(banked() + ' banked');
+          return;
+        }
+        ask(s.rung, s.left);
+      }
 
       function banked() { return results.reduce(function (s, r) { return s + r; }, 0); }
 
@@ -233,8 +274,9 @@
         ask(0);
       }
 
-      function ask(r) {
+      function ask(r, left) {
         rung = r;
+        phase = 'ask';
         var q = ladders[li].q[r];
         rungEls.forEach(function (el, i) { el.classList.toggle('is-now', i === r); });
         qText.textContent = q[0];
@@ -253,6 +295,7 @@
           if (whole && left <= 5 && left > 0) g.Sfx.play('tick');
         }, function () { if (answering) choose(null, false); });
         timer.start();
+        if (left > 0 && left < SECONDS) timer.add(left - SECONDS);
       }
 
       function choose(btn, right) {
@@ -278,6 +321,7 @@
         g.Sfx.play('good');
         g.Sfx.haptic('success');
         if (rung === 2) { finishLadder(3); return; }
+        phase = 'decide';
         bank.textContent = 'Bank ' + UI.plural(rung + 1, 'point');
         decide.hidden = false;
         UI.pulse(decide, 'is-in');
@@ -291,6 +335,7 @@
       }
 
       function finishLadder(points) {
+        phase = 'next';
         results.push(points);
         pips[li].classList.add(points ? 'is-won' : 'is-bust');
         pips[li].textContent = String(points);
@@ -333,7 +378,12 @@
           while (results.length < ladders.length) results.push(0);
           end();
         },
-        stop: function () { over = true; if (timer) timer.stop(); }
+        stop: function () { over = true; if (timer) timer.stop(); },
+        snapshot: function () {
+          if (over) return null;
+          return { ladders: ladders, results: results.slice(), li: li, rung: rung, phase: phase,
+            left: phase === 'ask' && answering && timer ? timer.left() : 0 };
+        }
       };
     }
   });

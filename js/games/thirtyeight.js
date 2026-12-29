@@ -197,8 +197,10 @@
       var pool = [];
       var spinIndex = 0;
       var current = null;
+      var played = null;
       var versus = ctx.mode === 'versus';
-      var setup = loadSetup();
+      var saved = ctx.saved && ctx.saved.setup ? ctx.saved : null;
+      var setup = saved ? saved.setup : loadSetup();
       /* Versus: one ruleset for everyone, so the same spins land on the same squads. */
       if (versus) { setup.level = 'medium'; setup.rate = 'season'; setup.from = FIRST; setup.to = LAST; }
       var respins = LEVELS[setup.level];
@@ -321,8 +323,32 @@
 
       spinBtn.addEventListener('click', function () { spin(false); });
       respinBtn.addEventListener('click', function () { if (respins > 0) { respins--; spin(true); } });
-      playBtn.addEventListener('click', runSeason);
+      playBtn.addEventListener('click', function () { runSeason(); });
       syncSetup();
+      if (saved) restore(saved);
+
+      function restore(s) {
+        pool = inEra(setup);
+        if (!pool.length || !Array.isArray(s.order) || s.order.some(function (i) { return i >= pool.length; })) return;
+        order = s.order;
+        spinIndex = s.spinIndex;
+        respins = s.respins;
+        panel.removeChild(setupEl);
+        reel.hidden = false;
+        actions.hidden = false;
+        (s.xi || []).forEach(function (p, i) { if (p && SLOTS[i]) place(i, p); });
+        if (!setup.hard) ratingNum.textContent = filled() ? rating().toFixed(1) : '\u2013';
+        ctx.setMeta(filled() + '/11');
+        if (s.played) { played = s.played; runSeason(); return; }
+        if (filled() === SLOTS.length) { ready(); return; }
+        current = s.cur >= 0 ? pool[s.cur] : null;
+        spinBtn.textContent = 'Spin';
+        if (!current) { spinBtn.hidden = false; return; }
+        showReel(current);
+        renderSquad();
+        respinBtn.textContent = 'Re-spin (' + respins + ')';
+        respinBtn.hidden = respins <= 0;
+      }
 
       function syncSetup() {
         formBtns.forEach(function (b) { b.el.setAttribute('aria-pressed', b.name === setup.formation ? 'true' : 'false'); });
@@ -362,6 +388,7 @@
         order = Daily.shuffle(pool.map(function (s, i) { return i; }), ctx.rand);
         respins = LEVELS[setup.level];
         if (!versus) saveSetup(setup);
+        ctx.moved();
         panel.removeChild(setupEl);
         reel.hidden = false;
         actions.hidden = false;
@@ -395,6 +422,8 @@
         respinBtn.hidden = true;
         UI.clear(squad);
         current = pool[order[spinIndex++ % order.length]];
+        /* Kept the moment it lands, so closing the app is no free re-spin. */
+        ctx.moved();
         reel.classList.add('is-spinning');
         var steps = UI.reduced ? 1 : 14;
         for (var i = 0; i < steps; i++) {
@@ -460,29 +489,36 @@
         var fit = bestSlot(p[1]);
         if (!fit) return;
         ctx.moved();
-        xi[fit.i] = { name: p[0], pos: p[1], base: rate(p), eff: rate(p) - fit.cost, club: current.club, season: current.season, c: current.c, c2: current.c2 };
-        var spot = spots[fit.i];
-        spot.classList.add('is-filled');
-        spot.style.setProperty('--club', current.c);
-        spot.style.setProperty('--trim', current.c2);
-        spot.querySelector('.spot__name').textContent = surname(p[0]);
-        if (!setup.hard) spot.querySelector('.spot__rating').textContent = String(rate(p) - fit.cost);
-        UI.pulse(spot, 'is-pop');
+        place(fit.i, { name: p[0], pos: p[1], base: rate(p), eff: rate(p) - fit.cost, club: current.club, season: current.season, c: current.c, c2: current.c2 });
+        current = null;
+        UI.pulse(spots[fit.i], 'is-pop');
         g.Sfx.play('good');
         g.Sfx.haptic('light');
         if (!setup.hard) UI.countUp(ratingNum, Number(ratingNum.textContent) || 0, rating(), 400, function (v) { return v.toFixed(1); });
         UI.clear(squad);
         respinBtn.hidden = true;
         ctx.setMeta(filled() + '/11');
-        if (filled() === SLOTS.length) {
-          reelClub.textContent = 'Your XI is ready';
-          reelSeason.textContent = setup.hard ? setup.formation + ' \u00b7 rating hidden' : 'Rating ' + rating().toFixed(1);
-          reel.style.removeProperty('--club');
-          playBtn.hidden = false;
-          return;
-        }
+        if (filled() === SLOTS.length) { ready(); return; }
         spinBtn.textContent = 'Spin';
         spinBtn.hidden = false;
+      }
+
+      function place(i, p) {
+        xi[i] = p;
+        var spot = spots[i];
+        spot.classList.add('is-filled');
+        spot.style.setProperty('--club', p.c);
+        spot.style.setProperty('--trim', p.c2);
+        spot.querySelector('.spot__name').textContent = surname(p.name);
+        if (!setup.hard) spot.querySelector('.spot__rating').textContent = String(p.eff);
+      }
+
+      function ready() {
+        reelClub.textContent = 'Your XI is ready';
+        reelSeason.textContent = setup.hard ? setup.formation + ' \u00b7 rating hidden' : 'Rating ' + rating().toFixed(1);
+        reel.style.removeProperty('--club');
+        spinBtn.hidden = true;
+        playBtn.hidden = false;
       }
 
       async function runSeason() {
@@ -496,7 +532,9 @@
           xi.forEach(function (p, i) { spots[i].querySelector('.spot__rating').textContent = String(p.eff); });
           UI.countUp(ratingNum, 0, r, 600, function (v) { return v.toFixed(1); });
         }
-        var sim = simulate(r, ctx.rand);
+        /* Settled and kept before it plays out, so reopening shows the same season. */
+        if (!played) { played = { sim: simulate(r, ctx.rand) }; ctx.moved(); }
+        var sim = played.sim;
         var head = UI.el('div', 't38__record', season);
         var rec = UI.el('b', null, head, '0-0-0');
         var pts = UI.el('span', null, head, '0 pts');
@@ -565,7 +603,12 @@
           ctx.finish({ score: 0, vs: 0, display: 'Abandoned', headline: 'Season abandoned', sub: filled() + ' of 11 signed', perfect: false,
             share: 'Season abandoned after ' + filled() + ' signings', track: { abandoned: true } });
         },
-        stop: function () { over = true; }
+        stop: function () { over = true; },
+        snapshot: function () {
+          if (over || !order.length) return null;
+          return { setup: setup, order: order, spinIndex: spinIndex, respins: respins, cur: current ? pool.indexOf(current) : -1,
+            xi: xi.map(function (p) { return p || null; }), played: played };
+        }
       };
     }
   });

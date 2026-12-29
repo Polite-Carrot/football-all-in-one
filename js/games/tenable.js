@@ -29,9 +29,10 @@
     better: 'high',
 
     start: function (ctx) {
-      var pool = g.FA_LISTS;
-      var pick = ctx.choose(pool.length);
-      var def = pool[pick];
+      var saved = ctx.saved;
+      var lists = g.Footy.lists();
+      var def = saved && lists.filter(function (d) { return d.id === saved.id; })[0];
+      if (!def) { saved = null; def = ctx.pick(lists, function (d) { return d.id; }, function (d) { return d.weight || 120; }); }
       var found = new Set();
       var wrong = [];
       var lives = LIVES;
@@ -69,8 +70,24 @@
       giveUp.addEventListener('click', function () { end(); });
       hintBtn.addEventListener('click', hint);
       syncHint();
+      if (saved) restore(saved);
       ctx.setMeta(lives + ' lives');
       setTimeout(box.focus, 350);
+
+      function restore(s) {
+        (s.found || []).forEach(function (i) { if (def.a[i]) { found.add(i); board.reveal(i, 'hit'); } });
+        (s.wrong || []).forEach(function (label) { wrong.push(label); UI.el('span', 'chip chip--bad', wrongEl, label); });
+        lives = Math.max(1, Math.min(LIVES, s.lives));
+        for (var k = lives; k < LIVES; k++) balls[k].classList.add('is-lost');
+        hints = Math.max(0, Math.min(HINTS, s.hints));
+        (s.hinted || []).forEach(function (i) {
+          if (!def.a[i] || found.has(i)) return;
+          hinted.add(i);
+          if (!def.unranked) board.hint(i, initials(def.type === 'club' ? g.Footy.prettyClub(def.a[i][1]) : def.a[i][1]));
+        });
+        tallyNum.textContent = String(found.size);
+        syncHint();
+      }
 
       function syncHint() {
         hintBtn.textContent = 'Hint (' + hints + ')';
@@ -84,6 +101,7 @@
         def.a.forEach(function (pair, i) { if (!found.has(i) && !hinted.has(i)) open.push(i); });
         if (!open.length) return;
         var i = open[Math.floor(ctx.rand() * open.length)];
+        ctx.moved();
         hints -= 1;
         hinted.add(i);
         var text = initials(def.type === 'club' ? g.Footy.prettyClub(def.a[i][1]) : def.a[i][1]);
@@ -150,7 +168,11 @@
 
       return {
         quit: function () { if (!over) end(); },
-        stop: function () { over = true; }
+        stop: function () { over = true; },
+        snapshot: function () {
+          if (over) return null;
+          return { id: def.id, found: Array.from(found), wrong: wrong.slice(), lives: lives, hints: hints, hinted: Array.from(hinted) };
+        }
       };
     }
   });

@@ -65,16 +65,37 @@ test('38-0 squads use known positions and sensible ratings', () => {
 test('question sets and 501 boards resolve to real players', () => {
   for (const s of Footy.sets()) {
     const members = Footy.setMembers(s);
-    assert.ok(members.length >= 10, s.id + ' has ' + members.length);
+    assert.equal(members.length, s.n, s.id);
+    assert.ok(members.length >= 6, s.id + ' has ' + members.length);
     assert.ok(Footy.setText(s).length > 10, s.id);
   }
   for (const b of Footy.boards()) {
     const t = Footy.team(b.a);
-    assert.ok(t && t._former.size >= 80, b.id);
     let finishers = 0;
-    t._former.forEach((v, p) => { if (Footy.boardValue(b, p).value <= 180) finishers++; });
-    assert.ok(finishers >= 40, b.id + ' has ' + finishers + ' usable numbers');
+    t._former.forEach((v, p) => { const x = Footy.boardValue(b, p); if (x.kind === 'value' && x.value > 0 && x.value <= 180) finishers++; });
+    assert.ok(finishers >= 25, b.id + ' has ' + finishers + ' usable numbers');
+    assert.ok(!/undefined/.test(Footy.boardText(b)), b.id);
   }
+});
+
+test('there are thousands of questions for every game, and no Swindon', () => {
+  assert.ok(Footy.sets().length >= 6000, Footy.sets().length + ' LONGSHOTS sets');
+  assert.ok(Footy.sets().filter(s => s.t !== 'club' && s.n >= 12 && s.n <= 160).length >= 3000, 'Pointless');
+  assert.ok(Footy.lists().length >= 3500, Footy.lists().length + ' Tenable boards');
+  assert.ok(Footy.boards().length >= 1000, Footy.boards().length + ' 501 boards');
+  const swindon = x => x.a === 'swindon' || x.b === 'swindon' || /swindon/i.test(x.q || '') || /swindon/.test(x.f || '');
+  assert.equal(Footy.sets().filter(swindon).length + Footy.lists().filter(swindon).length + Footy.boards().filter(swindon).length, 0);
+});
+
+test('generated Top-10 boards are ranked, untied at tenth and matched by player', () => {
+  const gen = Footy.lists().filter(l => l.ids);
+  for (const l of gen) {
+    assert.equal(l.a.length, 10, l.id);
+    assert.equal(new Set(l.ids).size, 10, l.id);
+    assert.ok(!/undefined|NaN/.test(l.q + l.a.join()), l.id);
+  }
+  const chelsea = gen.find(l => l.id === 'g-goals-chelsea');
+  assert.ok(chelsea && chelsea.a.some(a => a[1] === 'Frank Lampard'));
 });
 
 test('caps missing from Wikidata still count for national-team questions', () => {
@@ -99,4 +120,20 @@ test('search finds players by surname, without accents, famous first', () => {
   assert.ok(Footy.search('player', 'ngolo', 3).some(h => /Kant/.test(h.label)));
   assert.ok(Footy.search('club', 'man utd', 3).some(h => /Manchester United/.test(h.label)));
   assert.ok(Footy.search('nation', 'west germany', 3).some(h => h.label === 'Germany' || h.label === 'West Germany'));
+});
+
+test('Tenable, 501 and Pointless dailies never repeat for ten years', () => {
+  const pools = {
+    tenable: [Footy.lists(), l => l.id, l => l.weight || 120],
+    501: [Footy.boards(), b => b.id, Footy.boardWeight],
+    pointless: [Footy.sets().filter(s => s.t !== 'club' && s.n >= 12 && s.n <= 160), s => s.id, Footy.setWeight]
+  };
+  for (const [game, [pool, idOf, weightOf]] of Object.entries(pools)) {
+    const seen = new Set();
+    for (let day = 0; day < 3650 && day < pool.length; day++) {
+      const id = idOf(ctx.Daily.walk(pool, 'daily:' + game + ':', day, idOf, weightOf));
+      assert.ok(!seen.has(id), game + ' repeated ' + id + ' on day ' + day);
+      seen.add(id);
+    }
+  }
 });

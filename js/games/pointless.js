@@ -33,7 +33,9 @@
 
     start: function (ctx) {
       var pool = Footy.sets().filter(function (s) { return s.t !== 'club' && s.n >= 12 && s.n <= 160; });
-      var set = pool[ctx.choose(pool.length)];
+      var saved = ctx.saved;
+      var set = saved && pool.filter(function (s) { return s.id === saved.id; })[0];
+      if (!set) { saved = null; set = ctx.pick(pool, function (s) { return s.id; }, Footy.setWeight); }
       var members = Footy.setMembers(set);
       var inSet = new Set(members);
       var ranks = Footy.fameRanks(members);
@@ -63,7 +65,17 @@
       var pass = UI.el('button', 'btn btn--quiet btn--small', root, 'Pass (scores 100)');
       pass.type = 'button';
       pass.addEventListener('click', function () { if (!busy && !over) score(null); });
-      ctx.setMeta('0/' + ANSWERS);
+      if (saved) {
+        (saved.given || []).slice(0, ANSWERS).forEach(function (x) {
+          var slot = rows[given.length];
+          given.push(x);
+          slot.firstChild.textContent = x.label;
+          slot.classList.add(x.ok ? (x.pts === 0 ? 'is-zero' : 'is-ok') : 'is-wrong');
+          slot.lastChild.textContent = x.ok ? String(x.pts) : '\u2717 100';
+        });
+        totalNum.textContent = String(given.reduce(function (s, x) { return s + x.pts; }, 0));
+      }
+      ctx.setMeta(given.length + '/' + ANSWERS);
       setTimeout(box.focus, 350);
 
       function answer(entry) {
@@ -172,7 +184,8 @@
           while (given.length < ANSWERS) given.push({ id: -1, label: 'Pass', pts: WRONG, ok: false });
           end();
         },
-        stop: function () { over = true; }
+        stop: function () { over = true; },
+        snapshot: function () { return over ? null : { id: set.id, given: given.slice() }; }
       };
     }
   });

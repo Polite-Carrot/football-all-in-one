@@ -753,14 +753,21 @@
       "width": 5244,
       "height": 2950,
       "mode": "RGB",
-      "bytes": 1826196
+      "bytes": 1931368
     },
     {
       "file": "search-results-3840x2560.png",
       "width": 3840,
       "height": 2560,
       "mode": "RGB",
-      "bytes": 1317787
+      "bytes": 1324336
+    },
+    {
+      "file": "../google-play/feature-graphic-1024x500.png",
+      "width": 1024,
+      "height": 500,
+      "mode": "RGB",
+      "bytes": 101710
     }
   ]
 }
