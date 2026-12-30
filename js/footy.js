@@ -539,12 +539,22 @@
     } else {
       var raw = kind === 'club' ? DB.clubs : kind === 'manager' ? DB.managers : DB.nations;
       raw = raw ? raw.split('|') : [];
-      /* Wikidata does not class every big club as a football club (Chelsea), so they are added here. */
-      if (kind === 'club') {
-        var listed = {};
-        raw.forEach(function (s) { listed[clubKey(s.slice(0, s.lastIndexOf('~')))] = 1; });
-        MUST_CLUBS.forEach(function (c) { if (!listed[clubKey(c[0])]) raw.push(c[0] + '~' + c[1]); });
-      }
+      /* Wikidata does not class every big club as a football club (Chelsea), and
+         relabels people now and then, so every hand-written board answer is
+         kept searchable whatever the latest data calls it. */
+      var keyOf = kind === 'club' ? clubKey : norm;
+      var listed = {};
+      raw.forEach(function (s) { listed[keyOf(s.slice(0, s.lastIndexOf('~')))] = 1; });
+      var extra = kind === 'club' ? MUST_CLUBS.slice() : [];
+      (g.FA_LISTS || []).forEach(function (l) {
+        if (l.type === kind) l.a.forEach(function (p) { extra.push([p[1], 30]); });
+      });
+      extra.forEach(function (c) {
+        var k = keyOf(c[0]);
+        if (!k || listed[k]) return;
+        listed[k] = 1;
+        raw.push(c[0] + '~' + c[1]);
+      });
       raw.forEach(function (s, i) {
         var cut = s.lastIndexOf('~');
         var label = s.slice(0, cut);

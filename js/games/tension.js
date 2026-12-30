@@ -21,6 +21,122 @@
     return (def.kill || 'the {s}').replace('{s}', def.a[i][0].trim());
   }
 
+  var SHOT = 15, STRIKES = 3;
+
+  /* Same-phone Versus: one card, the same killers, one guess each in turn on
+     a 15-second clock. Wrong or too slow is a strike; three and you are out.
+     Name a killer and your round is worth nothing. */
+  function duel(ctx) {
+    var def = ctx.pick(g.Footy.lists(), function (d) { return d.id; }, function (d) { return d.weight || 120; }, '',
+      function (d) { return !d.unranked && uniqueSlots(d).length >= 2; });
+    var killers = g.Daily.shuffle(uniqueSlots(def), ctx.rand).slice(0, ctx.rand() < 0.4 ? 2 : 1);
+    var root = UI.el('div', 'tx', ctx.root);
+    var D = Games.duel(ctx, root);
+    Games.questionCard(root, 'Take turns \u00b7 one guess each', def.q, def.note);
+    var warn = UI.el('div', 'killers', root);
+    UI.el('span', 'killers__label', warn, killers.length > 1 ? 'Double killer' : 'Killer');
+    killers.forEach(function (i) {
+      var k = UI.el('span', 'killers__card', warn);
+      UI.el('i', 'redcard', k);
+      UI.el('span', null, k, 'Don\u2019t name ' + killerText(def, i));
+    });
+    var bar = UI.el('div', 'tx__bar', root);
+    var ring = UI.ring(bar, 'tx__ring');
+    var box = UI.searchBox({ parent: root, kind: def.type, placeholder: 'Name a ' + Games.kindWord(def.type) + '\u2026', onPick: answer });
+    var board = Games.board(root, def, { killers: killers });
+    var giveUp = UI.el('button', 'btn btn--quiet btn--small', root, 'End the round');
+    giveUp.type = 'button';
+    giveUp.addEventListener('click', function () { end(); });
+    var found = {}, points = [0, 0], strikes = [0, 0], dead = [false, false];
+    var tried = [];
+    var timer = null, over = false, live = false;
+    var safe = 10 - killers.length;
+    sync();
+    turn();
+
+    function out(p) { return dead[p] || strikes[p] >= STRIKES; }
+    function sync() {
+      [0, 1].forEach(function (p) {
+        D.set(p, dead[p] ? 0 : points[p], dead[p] ? 'Killed' : strikes[p] >= STRIKES ? 'Out' : UI.plural(strikes[p], 'strike'));
+      });
+    }
+
+    function turn() {
+      live = true;
+      box.setDisabled(false);
+      box.focus();
+      ctx.setMeta(D.name() + '\u2019s guess');
+      if (timer) timer.stop();
+      timer = UI.countdown(SHOT, function (left, all, whole) {
+        ring.set(left, all);
+        if (whole && left <= 5 && left > 0) g.Sfx.play('tick');
+      }, function () { if (live) after(D.now(), 'Too slow: a strike for ' + D.name() + '.', 'strike'); });
+      timer.start();
+    }
+
+    function answer(entry) {
+      if (!live) return;
+      var p = D.now();
+      var i = Games.matchAnswer(def, entry);
+      if (i >= 0 && found[i] !== undefined) { UI.toast('Already on the card'); return; }
+      if (i < 0 && tried.indexOf(entry.label) >= 0) { UI.toast('Already tried'); return; }
+      ctx.moved();
+      if (i >= 0 && killers.indexOf(i) >= 0) {
+        found[i] = p;
+        board.reveal(i, 'killed');
+        UI.pulse(root, 'is-killed');
+        g.Sfx.play('killed');
+        after(p, entry.label + ' was a killer! ' + D.name(p) + ' is killed.', 'dead');
+        return;
+      }
+      if (i >= 0) {
+        found[i] = p;
+        points[p] += 1;
+        var li = board.reveal(i, 'hit');
+        if (li) { li.classList.add('is-by'); li.style.setProperty('--by', D.color(p)); }
+        g.Sfx.play('good');
+        after(p, D.name(p) + ' found ' + entry.label + '.', 'hit');
+        return;
+      }
+      tried.push(entry.label);
+      g.Sfx.play('bad');
+      after(p, entry.label + ' isn\u2019t on the card: a strike for ' + D.name(p) + '.', 'strike');
+    }
+
+    function after(p, line, how) {
+      live = false;
+      timer.stop();
+      box.setDisabled(true);
+      if (how === 'strike') strikes[p] += 1;
+      if (how === 'dead') dead[p] = true;
+      sync();
+      var hits = Object.keys(found).filter(function (k) { return killers.indexOf(Number(k)) < 0; }).length;
+      if (hits >= safe || (out(0) && out(1))) { setTimeout(end, 700); return; }
+      var next = out(1 - p) ? p : 1 - p;
+      if (next === p && out(p)) { setTimeout(end, 700); return; }
+      if (next === p) { turn(); return; }
+      D.pass(line, next).then(function () { if (!over) turn(); });
+    }
+
+    function end() {
+      if (over) return;
+      over = true;
+      live = false;
+      if (timer) timer.stop();
+      D.close();
+      box.setDisabled(true);
+      giveUp.hidden = true;
+      def.a.forEach(function (pair, i) { if (found[i] === undefined) board.reveal(i, killers.indexOf(i) >= 0 ? 'killer' : 'miss'); });
+      var results = [0, 1].map(function (p) {
+        var s = dead[p] ? 0 : points[p];
+        return { score: s, vs: dead[p] ? -1 : s, display: dead[p] ? 'KILLED' : s + '/' + safe, headline: dead[p] ? 'Killed' : '', perfect: false };
+      });
+      ctx.finish({ duel: results, score: 0, display: '', share: '' });
+    }
+
+    return { quit: function () { end(); }, stop: function () { over = true; live = false; if (timer) timer.stop(); D.close(); } };
+  }
+
   Games.register({
     id: 'tension',
     name: 'Tension',
@@ -37,6 +153,7 @@
     better: 'high',
 
     start: function (ctx) {
+      if (ctx.duel) return duel(ctx);
       var saved = ctx.saved;
       var lists = g.Footy.lists();
       var def = saved && lists.filter(function (d) { return d.id === saved.id; })[0];

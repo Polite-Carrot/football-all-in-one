@@ -12,6 +12,84 @@
     return name.split(/[\s-]+/).filter(Boolean).map(function (w) { return w.charAt(0).toUpperCase() + '.'; }).join(' ');
   }
 
+  var DUEL_LIVES = 3;
+
+  /* Same-phone Versus: one board, one guess each in turn. A right answer
+     scores for whoever found it; three wrong and you are out. */
+  function duel(ctx) {
+    var def = ctx.pick(g.Footy.lists(), function (d) { return d.id; }, function (d) { return d.weight || 120; });
+    var root = UI.el('div', 'tn', ctx.root);
+    var D = Games.duel(ctx, root);
+    Games.questionCard(root, 'Take turns \u00b7 one guess each', def.q, def.note);
+    var found = {};
+    var points = [0, 0], lives = [DUEL_LIVES, DUEL_LIVES];
+    var tried = [];
+    var over = false, busy = false;
+    var box = UI.searchBox({ parent: root, kind: def.type, placeholder: 'Name a ' + Games.kindWord(def.type) + '\u2026', onPick: answer });
+    var board = Games.board(root, def);
+    var wrongEl = UI.el('div', 'chips', root);
+    var giveUp = UI.el('button', 'btn btn--quiet btn--small tn__giveup', root, 'End the round');
+    giveUp.type = 'button';
+    giveUp.addEventListener('click', function () { end(); });
+    sync();
+    setTimeout(box.focus, 350);
+
+    function sync() {
+      [0, 1].forEach(function (p) { D.set(p, points[p], lives[p] ? UI.plural(lives[p], 'life', 'lives') : 'Out'); });
+      ctx.setMeta(Object.keys(found).length + '/10');
+    }
+
+    function answer(entry) {
+      if (over || busy) return;
+      var p = D.now();
+      var i = Games.matchAnswer(def, entry);
+      if (i >= 0 && found[i] !== undefined) { UI.toast('Already on the board'); return; }
+      if (i < 0 && tried.indexOf(entry.label) >= 0) { UI.toast('Already tried'); return; }
+      ctx.moved();
+      var line;
+      if (i >= 0) {
+        found[i] = p;
+        points[p] += 1;
+        var li = board.reveal(i, 'hit');
+        if (li) { li.classList.add('is-by'); li.style.setProperty('--by', D.color(p)); }
+        g.Sfx.play('good');
+        g.Sfx.haptic('success');
+        line = D.name(p) + ' found ' + entry.label + (def.unranked ? '' : ' at No. ' + (i + 1)) + '.';
+      } else {
+        tried.push(entry.label);
+        lives[p] -= 1;
+        var chip = UI.el('span', 'chip chip--bad is-by', wrongEl, entry.label);
+        chip.style.setProperty('--by', D.color(p));
+        UI.pulse(root, 'is-shake');
+        g.Sfx.play('bad');
+        g.Sfx.haptic('error');
+        line = entry.label + ' isn\u2019t on the board.' + (lives[p] ? '' : ' ' + D.name(p) + ' is out of lives.');
+      }
+      sync();
+      if (Object.keys(found).length === 10 || (!lives[0] && !lives[1])) { end(); return; }
+      var next = lives[1 - p] ? 1 - p : p;
+      if (next === p) return;
+      busy = true;
+      box.setDisabled(true);
+      D.pass(line, next).then(function () { busy = false; if (!over) { box.setDisabled(false); box.focus(); } });
+    }
+
+    function end() {
+      if (over) return;
+      over = true;
+      D.close();
+      box.setDisabled(true);
+      giveUp.hidden = true;
+      def.a.forEach(function (pair, i) { if (found[i] === undefined) board.reveal(i, 'miss'); });
+      var results = [0, 1].map(function (p) {
+        return { score: points[p], display: points[p] + '/10', headline: points[p] === 1 ? '1 answer' : points[p] + ' answers', perfect: false };
+      });
+      ctx.finish({ duel: results, score: 0, display: '', share: '' });
+    }
+
+    return { quit: function () { end(); }, stop: function () { over = true; D.close(); } };
+  }
+
   Games.register({
     id: 'tenable',
     name: 'Football Tenable',
@@ -29,6 +107,7 @@
     better: 'high',
 
     start: function (ctx) {
+      if (ctx.duel) return duel(ctx);
       var saved = ctx.saved;
       var lists = g.Footy.lists();
       var def = saved && lists.filter(function (d) { return d.id === saved.id; })[0];

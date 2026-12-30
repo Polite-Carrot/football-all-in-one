@@ -172,6 +172,170 @@
     return Math.round((points / 114 * 75 + (20 - position) / 19 * 25) * 10) / 10;
   }
 
+  /* Same-phone Versus: a spin and a pick each in turn, each building their
+     own XI (4-3-3, season ratings, all eras, one re-spin each). Then both
+     seasons are played; points and league position decide it. */
+  function duel(ctx) {
+    var SL = FORMATIONS['4-3-3'];
+    var pool = inEra({ from: FIRST, to: LAST });
+    var order = Daily.shuffle(pool.map(function (s, i) { return i; }), ctx.rand);
+    var spinAt = 0;
+    var xi = [SL.map(function () { return null; }), SL.map(function () { return null; })];
+    var respins = [1, 1];
+    var current = null, over = false, busy = false;
+    var root = UI.el('div', 't38', ctx.root);
+    var D = Games.duel(ctx, root);
+    var pitch = UI.el('div', 't38__pitch', root);
+    UI.el('div', 't38__lines', pitch);
+    var spotLayer = UI.el('div', 't38__spots', pitch);
+    var ratingEl = UI.el('div', 't38__rating', pitch);
+    UI.el('span', null, ratingEl, 'XI');
+    var ratingNum = UI.el('b', null, ratingEl, '\u2013');
+    var panel = UI.el('div', 't38__panel', root);
+    var reel = UI.el('div', 'reel', panel);
+    var reelClub = UI.el('b', 'reel__club', reel, '');
+    var reelSeason = UI.el('span', 'reel__season', reel, '');
+    var actions = UI.el('div', 't38__actions', panel);
+    var spinBtn = UI.el('button', 'btn btn--primary btn--wide', actions, 'Spin');
+    spinBtn.type = 'button';
+    var respinBtn = UI.el('button', 'btn btn--ghost', actions, 'Re-spin (1)');
+    respinBtn.type = 'button';
+    var squad = UI.el('ol', 'squad', panel);
+    var season = UI.el('div', 't38__season', root);
+    season.hidden = true;
+    spinBtn.addEventListener('click', function () { spin(); });
+    respinBtn.addEventListener('click', function () { var p = D.now(); if (respins[p] > 0) { respins[p]--; spin(); } });
+    draw();
+    ready();
+
+    function filled(p) { return xi[p].filter(Boolean).length; }
+    function rating(p) { var x = xi[p].filter(Boolean); return x.length ? x.reduce(function (s, y) { return s + y.eff; }, 0) / x.length : 0; }
+    function sync() { [0, 1].forEach(function (p) { D.set(p, filled(p) + '/11', filled(p) ? 'Rated ' + rating(p).toFixed(1) : ''); }); }
+
+    function bestSlot(p, pos) {
+      var best = -1, cost = 99;
+      SL.forEach(function (s, i) {
+        if (xi[p][i]) return;
+        var c = FIT[s.k][pos];
+        if (c !== undefined && c < cost) { cost = c; best = i; }
+      });
+      return best < 0 ? null : { i: best, cost: cost };
+    }
+
+    function draw() {
+      var p = D.now();
+      UI.clear(spotLayer);
+      SL.forEach(function (s, i) {
+        var b = UI.el('div', 'spot', spotLayer);
+        b.style.left = s.x + '%';
+        b.style.top = s.y + '%';
+        UI.el('span', 'spot__pos', b, s.k);
+        var pl = xi[p][i];
+        UI.el('span', 'spot__name', b, pl ? surname(pl.name) : '');
+        UI.el('b', 'spot__rating', b, pl ? String(pl.eff) : '');
+        if (pl) { b.classList.add('is-filled'); b.style.setProperty('--club', pl.c); b.style.setProperty('--trim', pl.c2); }
+      });
+      ratingNum.textContent = filled(p) ? rating(p).toFixed(1) : '\u2013';
+      sync();
+    }
+
+    function ready() {
+      var p = D.now();
+      current = null;
+      UI.clear(squad);
+      reel.style.removeProperty('--club');
+      reelClub.textContent = D.name(p) + ', spin for player ' + (filled(p) + 1);
+      reelSeason.textContent = '';
+      spinBtn.hidden = false;
+      respinBtn.hidden = true;
+      ctx.setMeta(D.name(p) + '\u2019s pick');
+    }
+
+    function spin() {
+      if (busy || over) return;
+      ctx.moved();
+      current = pool[order[spinAt++ % order.length]];
+      reel.style.setProperty('--club', current.c);
+      reel.style.setProperty('--trim', current.c2);
+      reelClub.textContent = current.club;
+      reelSeason.textContent = current.season;
+      UI.pulse(reel, 'is-landed');
+      g.Sfx.play('whistle');
+      spinBtn.hidden = true;
+      var p = D.now();
+      respinBtn.textContent = 'Re-spin (' + respins[p] + ')';
+      respinBtn.hidden = respins[p] <= 0;
+      UI.clear(squad);
+      var any = false;
+      current.p.slice().sort(function (a, b) { return ORDER.indexOf(a[1]) - ORDER.indexOf(b[1]) || b[2] - a[2]; }).forEach(function (pl) {
+        var fit = bestSlot(p, pl[1]);
+        var row = UI.el('li', 'squad__row' + (fit ? '' : ' is-off'), squad);
+        UI.el('span', 'pos pos--' + pl[1], row, POS_LABEL[pl[1]] || pl[1]);
+        UI.el('span', 'squad__name', row, pl[0]);
+        if (fit) { any = true; UI.el('span', 'squad__fit', row, fit.cost ? SL[fit.i].k + ' \u2212' + fit.cost : SL[fit.i].k); }
+        UI.el('b', 'squad__rating', row, String(pl[2]));
+        if (!fit) return;
+        row.tabIndex = 0;
+        row.setAttribute('role', 'button');
+        row.addEventListener('click', function () { pick(pl); });
+      });
+      if (!any) {
+        UI.el('li', 'squad__none', squad, 'Nobody here fits an open slot \u2014 spin again.');
+        spinBtn.textContent = 'Spin again';
+        spinBtn.hidden = false;
+      }
+    }
+
+    function pick(pl) {
+      if (busy || over || !current) return;
+      var p = D.now();
+      var fit = bestSlot(p, pl[1]);
+      if (!fit) return;
+      ctx.moved();
+      xi[p][fit.i] = { name: pl[0], eff: pl[2] - fit.cost, c: current.c, c2: current.c2, club: current.club, season: current.season };
+      g.Sfx.play('good');
+      draw();
+      var line = D.name(p) + ' signed ' + pl[0] + ' (' + current.club + ' ' + current.season + ').';
+      if (filled(0) === SL.length && filled(1) === SL.length) { play(); return; }
+      var next = filled(1 - p) < SL.length ? 1 - p : p;
+      busy = true;
+      UI.clear(squad);
+      respinBtn.hidden = true;
+      var go = next === p ? Promise.resolve() : D.pass(line, next);
+      go.then(function () { busy = false; if (!over) { draw(); ready(); } });
+    }
+
+    function play() {
+      panel.hidden = true;
+      var sims = [0, 1].map(function (p) { return simulate(rating(p), ctx.rand); });
+      [0, 1].forEach(function (p) {
+        var y = sims[p].you;
+        D.set(p, y.p + ' pts', ordinal(sims[p].position) + ' \u00b7 ' + y.w + '-' + y.d + '-' + y.l);
+      });
+      season.hidden = false;
+      UI.el('p', 'vs-note', season, [0, 1].map(function (p) {
+        return D.name(p) + ': ' + sims[p].you.p + ' pts, finished ' + ordinal(sims[p].position);
+      }).join(' \u00b7 '));
+      g.Sfx.play('crowd');
+      setTimeout(function () { end(sims); }, UI.reduced ? 300 : 1800);
+    }
+
+    function end(sims) {
+      if (over) return;
+      over = true;
+      D.close();
+      var results = [0, 1].map(function (p) {
+        if (!sims) return { score: 0, vs: 0, display: filled(p) + '/11', headline: 'Abandoned' };
+        var y = sims[p].you;
+        return { score: y.p, vs: versusScore(y.p, sims[p].position), vsDisplay: y.p + ' pts \u00b7 ' + ordinal(sims[p].position),
+          display: y.w + '-' + y.d + '-' + y.l, headline: sims[p].position === 1 ? 'Champions' : 'Finished ' + ordinal(sims[p].position), perfect: y.w === 38 };
+      });
+      ctx.finish({ duel: results, score: 0, display: '', share: '' });
+    }
+
+    return { quit: function () { end(null); }, stop: function () { over = true; D.close(); } };
+  }
+
   Games.register({
     id: 'thirtyeight',
     name: '38-0',
@@ -193,6 +357,7 @@
     versusScore: versusScore,
 
     start: function (ctx) {
+      if (ctx.duel) return duel(ctx);
       var order = [];
       var pool = [];
       var spinIndex = 0;

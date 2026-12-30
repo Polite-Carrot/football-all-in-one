@@ -11,6 +11,92 @@
   /* Checking out is landing anywhere from 0 down to -10. */
   var UNDER = 10;
 
+  /* Same-phone Versus, like darts: one board, a name each in turn, each
+     counting down their own 501. First to check out wins; no name twice. */
+  function duel(ctx) {
+    var bd = ctx.pick(Footy.boards(), function (b) { return b.id; }, Footy.boardWeight);
+    var who = Footy.teamName(bd.a);
+    var root = UI.el('div', 'd5', ctx.root);
+    var D = Games.duel(ctx, root);
+    Games.questionCard(root, 'Take turns \u00b7 one name each', Footy.boardText(bd),
+      'First to check out (0 to \u221210) wins. Over 180 or too far below zero is a bust. No name twice.');
+    var left = [START, START], darts = [0, 0];
+    var used = new Set();
+    var over = false, busy = false, winner = -1;
+    var box = UI.searchBox({ parent: root, kind: 'player', placeholder: 'Name a player\u2026', onPick: aim });
+    var chalk = UI.el('ol', 'chalk', root);
+    var giveUp = UI.el('button', 'btn btn--quiet btn--small', root, 'End the round');
+    giveUp.type = 'button';
+    giveUp.addEventListener('click', function () { end(); });
+    sync();
+    setTimeout(box.focus, 350);
+
+    function sync() {
+      [0, 1].forEach(function (p) { D.set(p, left[p], darts[p] + '/' + MAX_NAMES + ' names'); });
+      ctx.setMeta('Need ' + left[D.now()]);
+    }
+
+    function aim(entry) {
+      if (over || busy) return;
+      var p = D.now(), pid = entry.id;
+      if (used.has(pid)) { UI.toast('Already thrown'); return; }
+      var v = Footy.boardValue(bd, pid);
+      if (v.kind === 'unknown') { UI.toast('No number for ' + entry.label + ' on this board \u2014 try another'); return; }
+      ctx.moved();
+      used.add(pid);
+      darts[p] += 1;
+      var li = UI.el('li', 'chalk__row', chalk);
+      li.style.setProperty('--by', D.color(p));
+      li.classList.add('is-by');
+      var line;
+      UI.el('span', 'chalk__name', li, D.name(p) + ': ' + entry.label);
+      if (v.kind === 'never' || v.kind === 'none') {
+        li.classList.add('is-miss');
+        UI.el('span', 'chalk__val', li, 'not on board');
+        g.Sfx.play('bad');
+        line = entry.label + ' isn\u2019t on the board. ' + D.name(p) + ' stays on ' + left[p] + '.';
+      } else if (v.value > MAX_SCORE || v.value > left[p] + UNDER) {
+        li.classList.add('is-bust');
+        UI.el('span', 'chalk__val', li, v.value + ' bust');
+        g.Sfx.play('bust');
+        line = entry.label + ' is ' + v.value + ': bust. ' + D.name(p) + ' stays on ' + left[p] + '.';
+      } else {
+        left[p] -= v.value;
+        li.classList.add('is-hit');
+        UI.el('span', 'chalk__val', li, '\u2212' + v.value);
+        g.Sfx.play('dart');
+        line = entry.label + ' scores ' + v.value + '. ' + D.name(p) + ' needs ' + Math.max(0, left[p]) + '.';
+      }
+      UI.el('span', 'chalk__rem', li, String(left[p]));
+      li.scrollIntoView({ block: 'nearest', behavior: UI.reduced ? 'auto' : 'smooth' });
+      sync();
+      if (left[p] <= 0) { winner = p; g.Sfx.play('crowd'); end(); return; }
+      if (darts[0] >= MAX_NAMES && darts[1] >= MAX_NAMES) { end(); return; }
+      var next = darts[1 - p] < MAX_NAMES ? 1 - p : p;
+      if (next === p) return;
+      busy = true;
+      box.setDisabled(true);
+      D.pass(line, next).then(function () { busy = false; if (!over) { box.setDisabled(false); box.focus(); } });
+    }
+
+    function end() {
+      if (over) return;
+      over = true;
+      D.close();
+      box.setDisabled(true);
+      giveUp.hidden = true;
+      var results = [0, 1].map(function (p) {
+        var out = p === winner;
+        return { score: out ? darts[p] : null, vs: out ? 1000 - darts[p] : -left[p],
+          display: out ? 'Checked out' : left[p] + ' left', vsDisplay: out ? 'Out in ' + darts[p] : left[p] + ' left',
+          headline: out ? 'GAME SHOT!' : '', perfect: false };
+      });
+      ctx.finish({ duel: results, score: 0, display: '', share: '' });
+    }
+
+    return { quit: function () { end(); }, stop: function () { over = true; D.close(); } };
+  }
+
   Games.register({
     id: '501',
     name: '501',
@@ -27,6 +113,7 @@
     better: 'low',
 
     start: function (ctx) {
+      if (ctx.duel) return duel(ctx);
       var saved = ctx.saved;
       var allBoards = Footy.boards();
       var bd = saved && allBoards.filter(function (b) { return b.id === saved.id; })[0];

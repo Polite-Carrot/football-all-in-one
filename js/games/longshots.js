@@ -75,6 +75,119 @@
     return picks.slice(0, QUESTIONS);
   }
 
+  /* Same-phone Versus: a question each in turn, seven each, three lives a
+     question. Longest total distance wins. */
+  function duel(ctx) {
+    var a = chooseQuestions(function (pool, part, accept) { return ctx.pick(pool, function (s) { return s.id; }, Footy.setWeight, 'a' + part, accept); });
+    var taken = {};
+    a.forEach(function (q) { taken[q.id] = 1; });
+    var b = chooseQuestions(function (pool, part, accept) {
+      return ctx.pick(pool, function (s) { return s.id; }, Footy.setWeight, 'b' + part, function (x) { return !taken[x.id] && accept(x); });
+    });
+    var mine = ctx.duel.first ? [b, a] : [a, b];
+    var root = UI.el('div', 'ls', ctx.root);
+    var D = Games.duel(ctx, root);
+    var head = UI.el('div', 'ls__head', root);
+    var count = UI.el('span', 'ls__count', head, '');
+    var ring = UI.ring(head, 'ls__ring');
+    var qText = UI.el('h2', 'ls__q', root, '');
+    var livesEl = UI.el('div', 'lives ls__lives', root);
+    var balls = [];
+    for (var n = 0; n < LIVES; n++) balls.push(UI.svg('<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 7l4 3-1.5 4.5h-5L8 10z"/></svg>', 'life', livesEl));
+    var misses = UI.el('div', 'chips ls__misses', root);
+    var box = UI.searchBox({ parent: root, kind: 'player', placeholder: 'Name a player\u2026', onPick: shoot });
+    var verdict = UI.el('div', 'ls__verdict', root);
+    var metres = [0, 0], done = [0, 0];
+    var q = null, lives = LIVES, tried = [], timer = null, over = false, live = false;
+    var giveUp = UI.el('button', 'btn btn--quiet btn--small', root, 'End the round');
+    giveUp.type = 'button';
+    giveUp.addEventListener('click', function () { end(); });
+    sync();
+    ask();
+
+    function sync() { [0, 1].forEach(function (p) { D.set(p, metres[p] + 'm', done[p] + '/' + QUESTIONS); }); }
+
+    function ask() {
+      var p = D.now();
+      q = mine[p][done[p]];
+      q.members = Footy.setMembers(q);
+      q.inSet = new Set(q.members);
+      q.ranks = Footy.fameRanks(q.members);
+      count.textContent = D.name(p) + ' \u00b7 question ' + (done[p] + 1) + ' of ' + QUESTIONS;
+      qText.textContent = Footy.setText(q);
+      UI.pulse(qText, 'is-in');
+      verdict.className = 'ls__verdict';
+      verdict.textContent = '';
+      lives = LIVES;
+      tried = [];
+      balls.forEach(function (x) { x.classList.remove('is-lost'); });
+      UI.clear(misses);
+      box.setDisabled(false);
+      box.focus();
+      live = true;
+      ctx.setMeta(D.name(p) + '\u2019s shot');
+      if (timer) timer.stop();
+      timer = UI.countdown(SECONDS, function (left, all, whole) {
+        ring.set(left, all);
+        if (whole && left <= 5 && left > 0) g.Sfx.play('tick');
+      }, function () { if (live) settle(null); });
+      timer.start();
+    }
+
+    function shoot(entry) {
+      if (!live) return;
+      ctx.moved();
+      if (q.inSet.has(entry.id)) { settle(entry); return; }
+      if (tried.indexOf(entry.id) >= 0) { UI.toast('Already tried'); return; }
+      tried.push(entry.id);
+      lives -= 1;
+      balls[lives].classList.add('is-lost');
+      UI.el('span', 'chip chip--bad', misses, entry.label);
+      g.Sfx.play('bad');
+      if (!lives) settle(null, true);
+    }
+
+    function settle(entry, outOfLives) {
+      live = false;
+      timer.stop();
+      box.setDisabled(true);
+      var p = D.now();
+      var m = entry ? distance(q.ranks.get(entry.id)) : 0;
+      metres[p] += m;
+      done[p] += 1;
+      verdict.innerHTML = '';
+      UI.el('b', null, verdict, entry ? m + 'm' : outOfLives ? 'Wide!' : 'Time\u2019s up');
+      UI.el('span', null, verdict, entry ? tier(m) + ' \u00b7 ' + entry.label : outOfLives ? 'Out of lives' : 'No shot');
+      verdict.className = 'ls__verdict is-on ' + (entry ? 'is-goal' : 'is-miss');
+      g.Sfx.play(entry ? (m >= 35 ? 'crowd' : 'net') : 'whistle');
+      sync();
+      if (done[0] >= QUESTIONS && done[1] >= QUESTIONS) { setTimeout(end, 900); return; }
+      var line = entry ? D.name(p) + ' scored from ' + m + 'm with ' + entry.label + '.' : D.name(p) + ' missed.';
+      var next = done[1 - p] < QUESTIONS ? 1 - p : p;
+      setTimeout(function () {
+        if (over) return;
+        if (next === p) { ask(); return; }
+        D.pass(line, next).then(function () { if (!over) ask(); });
+      }, 900);
+    }
+
+    function end() {
+      if (over) return;
+      over = true;
+      live = false;
+      if (timer) timer.stop();
+      D.close();
+      box.setDisabled(true);
+      giveUp.hidden = true;
+      var results = [0, 1].map(function (p) {
+        return { score: metres[p], display: metres[p] + 'm', headline: done[p] + ' shots', perfect: false };
+      });
+      ctx.finish({ duel: results, score: 0, display: '', share: '' });
+    }
+
+    return { quit: function () { end(); }, stop: function () { over = true; live = false; if (timer) timer.stop(); D.close(); } };
+  }
+
   Games.register({
     id: 'longshots',
     name: 'LONGSHOTS',
@@ -95,6 +208,7 @@
     chooseQuestions: chooseQuestions,
 
     start: function (ctx) {
+      if (ctx.duel) return duel(ctx);
       var saved = ctx.saved;
       var questions = null;
       if (saved && saved.ids) {

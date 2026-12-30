@@ -156,6 +156,114 @@
     return Daily.shuffle(curated.concat(made), ctx.rand);
   }
 
+  /* Same-phone Versus: two ladders each, one rung per turn. Get it right,
+     then bank or back yourself before passing the phone. */
+  var EACH = 2;
+  function duel(ctx) {
+    var all = chooseLadders(ctx);
+    var first = ctx.duel.first;
+    var ladders = [[], []];
+    all.slice(0, EACH * 2).forEach(function (l, i) { ladders[(first + i) % 2].push(l); });
+    var at = [0, 0], rung = [0, 0], results = [[], []];
+    var root = UI.el('div', 'by', ctx.root);
+    var D = Games.duel(ctx, root);
+    var card = UI.el('div', 'by__card', root);
+    var topic = UI.el('div', 'by__topic', card);
+    var topicName = UI.el('b', null, topic, '');
+    var ring = UI.ring(topic, 'by__ring');
+    var qText = UI.el('h2', 'by__q', root, '');
+    var opts = UI.el('div', 'by__opts', root);
+    var decide = UI.el('div', 'by__decide', root);
+    var bank = UI.el('button', 'btn btn--ghost by__bank', decide, '');
+    bank.type = 'button';
+    var back = UI.el('button', 'btn btn--primary by__back', decide, 'Back yourself');
+    back.type = 'button';
+    decide.hidden = true;
+    var timer = null, over = false, answering = false;
+    bank.addEventListener('click', function () { ctx.moved(); decide.hidden = true; g.Sfx.play('coin'); close(D.now(), rung[D.now()] + 1, 'banked'); });
+    back.addEventListener('click', function () { ctx.moved(); decide.hidden = true; var p = D.now(); rung[p] += 1; pass(p, D.name(p) + ' backs themselves on ' + ladders[p][at[p]].topic + '.'); });
+    sync();
+    ask();
+
+    function banked(p) { return results[p].reduce(function (s, r) { return s + r; }, 0); }
+    function sync() { [0, 1].forEach(function (p) { D.set(p, banked(p), 'Ladder ' + Math.min(at[p] + 1, EACH) + '/' + EACH); }); }
+
+    function ask() {
+      var p = D.now();
+      var l = ladders[p][at[p]];
+      var q = l.q[rung[p]];
+      topicName.textContent = D.name(p) + ' \u00b7 ' + l.topic + ' \u00b7 ' + RUNG[rung[p]];
+      qText.textContent = q[0];
+      UI.pulse(qText, 'is-in');
+      UI.clear(opts);
+      Daily.shuffle(q.slice(1), ctx.rand).forEach(function (text) {
+        var b = UI.el('button', 'opt', opts, text);
+        b.type = 'button';
+        b.addEventListener('click', function () { choose(b, text === q[1]); });
+      });
+      answering = true;
+      ctx.setMeta(D.name(p) + '\u2019s question');
+      if (timer) timer.stop();
+      timer = UI.countdown(SECONDS, function (left, all, whole) {
+        ring.set(left, all);
+        if (whole && left <= 5 && left > 0) g.Sfx.play('tick');
+      }, function () { if (answering) choose(null, false); });
+      timer.start();
+    }
+
+    function choose(btn, right) {
+      if (!answering) return;
+      answering = false;
+      ctx.moved();
+      timer.stop();
+      var p = D.now();
+      var q = ladders[p][at[p]].q[rung[p]];
+      Array.prototype.forEach.call(opts.children, function (b) {
+        b.disabled = true;
+        if (b.textContent === q[1]) b.classList.add('is-right');
+      });
+      if (btn && !right) btn.classList.add('is-wrong');
+      if (!right) { g.Sfx.play('bad'); close(p, 0, 'lost'); return; }
+      g.Sfx.play('good');
+      if (rung[p] === 2) { close(p, 3, 'topped'); return; }
+      bank.textContent = 'Bank ' + UI.plural(rung[p] + 1, 'point');
+      decide.hidden = false;
+    }
+
+    function close(p, points, how) {
+      var topicText = ladders[p][at[p]].topic;
+      results[p].push(points);
+      at[p] += 1;
+      rung[p] = 0;
+      sync();
+      var line = how === 'lost' ? D.name(p) + ' lost the ' + topicText + ' ladder.'
+        : how === 'topped' ? D.name(p) + ' topped the ' + topicText + ' ladder: +3!'
+        : D.name(p) + ' banked ' + UI.plural(points, 'point') + '.';
+      if (at[0] >= EACH && at[1] >= EACH) { setTimeout(end, 900); return; }
+      setTimeout(function () { pass(p, line); }, 700);
+    }
+
+    function pass(p, line) {
+      if (over) return;
+      var next = at[1 - p] < EACH ? 1 - p : p;
+      if (next === p) { ask(); return; }
+      D.pass(line, next).then(function () { if (!over) ask(); });
+    }
+
+    function end() {
+      if (over) return;
+      over = true;
+      if (timer) timer.stop();
+      D.close();
+      var results2 = [0, 1].map(function (p) {
+        return { score: banked(p), display: banked(p) + '/' + EACH * 3, headline: '', perfect: banked(p) === EACH * 3 };
+      });
+      ctx.finish({ duel: results2, score: 0, display: '', share: '' });
+    }
+
+    return { quit: function () { end(); }, stop: function () { over = true; answering = false; if (timer) timer.stop(); D.close(); } };
+  }
+
   Games.register({
     id: 'backyourself',
     name: 'Back Yourself',
@@ -173,6 +281,7 @@
     pickLadders: chooseLadders,
 
     start: function (ctx) {
+      if (ctx.duel) return duel(ctx);
       var saved = ctx.saved && Array.isArray(ctx.saved.ladders) && ctx.saved.ladders.length ? ctx.saved : null;
       var ladders = saved ? saved.ladders : chooseLadders(ctx);
       var results = [];

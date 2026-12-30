@@ -15,6 +15,81 @@
     return Math.max(1, Math.round(90 * Math.pow((r - 0.15) / 0.85, 1.35)));
   }
 
+  /* Same-phone Versus: one question, one answer each in turn, five each.
+     Nobody can give an answer already given. Lowest total wins. */
+  function duel(ctx) {
+    var pool = Footy.sets().filter(function (s) { return s.t !== 'club' && s.n >= 12 && s.n <= 160; });
+    var set = ctx.pick(pool, function (s) { return s.id; }, Footy.setWeight);
+    var members = Footy.setMembers(set);
+    var inSet = new Set(members);
+    var ranks = Footy.fameRanks(members);
+    var root = UI.el('div', 'pt', ctx.root);
+    var D = Games.duel(ctx, root);
+    Games.questionCard(root, 'Take turns \u00b7 one answer each', Footy.setText(set), 'Five answers each. Lowest total wins. No repeats.');
+    var given = [[], []], used = new Set();
+    var over = false, busy = false;
+    var box = UI.searchBox({ parent: root, kind: 'player', placeholder: 'Name a player\u2026', onPick: answer });
+    var list = UI.el('ol', 'pt__answers', root);
+    var pass = UI.el('button', 'btn btn--quiet btn--small', root, 'Pass (scores 100)');
+    pass.type = 'button';
+    pass.addEventListener('click', function () { if (!busy && !over) score(null); });
+    var giveUp = UI.el('button', 'btn btn--quiet btn--small', root, 'End the round');
+    giveUp.type = 'button';
+    giveUp.addEventListener('click', function () { end(); });
+    sync();
+    setTimeout(box.focus, 350);
+
+    function total(p) { return given[p].reduce(function (s, x) { return s + x; }, 0); }
+    function sync() {
+      [0, 1].forEach(function (p) { D.set(p, total(p), given[p].length + '/' + ANSWERS + ' answers'); });
+      ctx.setMeta(D.name() + '\u2019s answer');
+    }
+
+    function answer(entry) {
+      if (over || busy) return;
+      if (used.has(entry.id)) { UI.toast('Already given'); return; }
+      score(entry);
+    }
+
+    function score(entry) {
+      ctx.moved();
+      var p = D.now();
+      var ok = !!(entry && inSet.has(entry.id));
+      var pts = ok ? points(ranks.get(entry.id)) : WRONG;
+      if (entry) used.add(entry.id);
+      given[p].push(pts);
+      var li = UI.el('li', 'pt__row is-by ' + (!ok ? 'is-wrong' : pts === 0 ? 'is-zero' : 'is-ok'), list);
+      li.style.setProperty('--by', D.color(p));
+      UI.el('span', 'pt__name', li, D.name(p) + ': ' + (entry ? entry.label : 'Pass'));
+      UI.el('b', 'pt__pts', li, ok ? String(pts) : '\u2717 100');
+      if (ok && pts === 0) { g.Sfx.play('great'); UI.toast('POINTLESS!', 'good'); } else g.Sfx.play(ok ? 'good' : 'bad');
+      sync();
+      if (given[0].length >= ANSWERS && given[1].length >= ANSWERS) { end(); return; }
+      var line = (entry ? entry.label : 'A pass') + (ok ? ' scores ' + pts + (pts === 0 ? ': POINTLESS!' : '.') : ' is wrong: 100.');
+      var next = given[1 - p].length < ANSWERS ? 1 - p : p;
+      if (next === p) return;
+      busy = true;
+      box.setDisabled(true);
+      D.pass(line, next).then(function () { busy = false; if (!over) { box.setDisabled(false); box.focus(); } });
+    }
+
+    function end() {
+      if (over) return;
+      over = true;
+      D.close();
+      box.setDisabled(true);
+      pass.hidden = true;
+      giveUp.hidden = true;
+      var results = [0, 1].map(function (p) {
+        while (given[p].length < ANSWERS) given[p].push(WRONG);
+        return { score: total(p), display: total(p) + ' pts', headline: total(p) === 0 ? 'POINTLESS!' : '', perfect: total(p) === 0 };
+      });
+      ctx.finish({ duel: results, score: 0, display: '', share: '' });
+    }
+
+    return { quit: function () { end(); }, stop: function () { over = true; D.close(); } };
+  }
+
   Games.register({
     id: 'pointless',
     name: 'Pointless',
@@ -32,6 +107,7 @@
     points: points,
 
     start: function (ctx) {
+      if (ctx.duel) return duel(ctx);
       var pool = Footy.sets().filter(function (s) { return s.t !== 'club' && s.n >= 12 && s.n <= 160; });
       var saved = ctx.saved;
       var set = saved && pool.filter(function (s) { return s.id === saved.id; })[0];

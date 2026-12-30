@@ -333,6 +333,16 @@
       number: Daily.number(now),
       /* A round picked up where it was left: the game's own snapshot. */
       saved: resume ? resume.s : null,
+      /* Same-phone Versus: one round, both players taking turns in it. */
+      duel: vs && !vs.remote ? {
+        names: vs.names,
+        colors: VS_COLORS,
+        first: vs.first,
+        turn: function (p) {
+          screen.style.setProperty('--p', VS_COLORS[p]);
+          $('game-mode').textContent = vs.names[p] + '\u2019s turn' + (vs.games.length > 1 ? ' \u00b7 Round ' + (vs.round + 1) + '/' + vs.games.length : '');
+        }
+      } : null,
       /* Versus: both players share a seed and replay the first player's picks, so they get the same questions. */
       rand: vs ? Daily.rng(vs.seed) : mode === 'daily' ? Daily.rng(id + ':' + key) : Math.random,
       choose: function (n) {
@@ -716,9 +726,9 @@
       'When you finish you each get a result code. Swap them.',
       'Paste your mate\u2019s result code to see who won. Most rounds wins.'
     ] : [
-      'Each round you both play the same game, with the same questions.',
-      'When it says pass the phone, pass it, and don\u2019t watch your mate play.',
-      'Scores stay hidden until you\u2019ve both played. Better score wins the round.',
+      'Each round is one game, played together on one phone.',
+      'Take turns: one guess each, then pass the phone. Same question for both of you.',
+      'The scoreboard shows after every turn. Better score wins the round.',
       'Most rounds wins the match. Who goes first swaps every round.'
     ]).forEach(function (r) { UI.el('li', null, ol, r); });
 
@@ -803,11 +813,9 @@
       try { $(asking ? 'handoff-you-input' : 'handoff-go').focus({ preventScroll: true }); } catch (e) { /* older engines */ }
       return;
     }
-    $('handoff-pass').textContent = vs.turn === 0 && vs.round === 0 ? 'First up' : 'Pass the phone to';
+    $('handoff-pass').textContent = 'First up';
     $('handoff-name').textContent = vs.names[p];
-    $('handoff-note').textContent = vs.turn === 0
-      ? 'Same questions for both of you, so ' + vs.names[other] + ', no looking.'
-      : vs.names[other] + ' has played. Scores stay secret until you\u2019re done.';
+    $('handoff-note').textContent = 'One guess each, then pass the phone. Scores show after every turn.';
     $('handoff-go').textContent = 'I\u2019m ' + vs.names[p] + ' \u2014 kick off';
     box.hidden = false;
     Sfx.haptic('medium');
@@ -839,6 +847,17 @@
     vs.results[vsPlayer()] = result;
     track('round_complete', { game: game.id, mode: 'versus', score: typeof result.score === 'number' ? result.score : -1, perfect: !!result.perfect });
     if (vs.remote) { finishRemoteTurn(vs, game, result); return; }
+    /* Turn by turn: both players' results arrive together. */
+    if (result.duel) {
+      vs.results = result.duel.slice();
+      setTimeout(function () {
+        if (state.vs !== vs) return;
+        leaveRound();
+        settleVsRound(game);
+        showVsResult();
+      }, UI.reduced ? 300 : 1100);
+      return;
+    }
     setTimeout(function () {
       if (state.vs !== vs) return;
       leaveRound();
